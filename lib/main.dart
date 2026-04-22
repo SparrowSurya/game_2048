@@ -11,13 +11,11 @@ void main() {
 /// 2048 game board interface.
 abstract interface class BoardState {
 
-  // TODO: dimensions for NxN grid
+  /// Provides the size of the board.
+  int get size;
 
   /// Get the value at given position.
   int entry(int r, int c);
-
-  /// Know if there are no moves left.
-  bool get isTerminal;
 
   /// Provides the score.
   int get score;
@@ -41,167 +39,150 @@ abstract interface class BoardState {
 /// 2048 Board stored as list(row major) of integers as exponenets of 2
 class Board implements BoardState {
   final Uint8List _exponents;
+  final int _size;
   final int? _seed;
   final math.Random _random;
   final double _chance;
 
-  // TODO: support for NxN grid
-
   Board.initial({
-    math.Random? random,
+    int size = 4,
     int? seed,
+    math.Random? random,
     double? chance,
   })
-    : _exponents = Uint8List(16),
-      _random = random ?? math.Random(seed),
+    : assert(size >= 4),
+      _size = size,
+      _exponents = Uint8List(size*size),
       _seed = seed,
+      _random = random ?? math.Random(seed),
       _chance = chance ?? 0.1 {
     populate(2);
   }
 
-  factory Board.copy(Board other) => Board.initial()..setFrom(other);
+  factory Board.copy(Board other) => Board.initial(
+    size: other.size,
+    seed: other._seed,
+    random: other._random,
+    chance: other._chance,
+  )..setFrom(other);
 
   /// Return index in storage.
-  int index(int r, int c) => r * 4 + c;
+  int index(int r, int c) => r * size + c;
+
+  @override
+  int get size => _size;
 
   @override
   int entry(int r, int c) => _exponents[index(r, c)];
 
+  /// Provides the argument at given [index].
+  int arg(int index) => _exponents[index];
+
   @override
   int get score {
     int exponent = _exponents[0];
-    for (int i=1; i<16; i++) {
+    for (int i=1; i<size*size; i++) {
       if (exponent < _exponents[i]) exponent = _exponents[i];
     }
     return math.pow(2, exponent).toInt();
   }
 
   @override
-  bool get isTerminal => score == 2048 ? true : !hasMove();
-
-  @override
   Board mergeLeft() {
-    final r0 = Uint8List.fromList([ arg0,  arg1,  arg2,  arg3]);
-    final r1 = Uint8List.fromList([ arg4,  arg5,  arg6,  arg7]);
-    final r2 = Uint8List.fromList([ arg8,  arg9, arg10, arg11]);
-    final r3 = Uint8List.fromList([arg12, arg13, arg14, arg15]);
+    final newBoard = Board.copy(this);
+    bool isSame = true;
 
-    final nr0 = _merge(r0);
-    final nr1 = _merge(r1);
-    final nr2 = _merge(r2);
-    final nr3 = _merge(r3);
+    for (int r=0; r<size; r++) {
+      final row = _exponents.sublist(r*size, (r+1)*size);
+      final newRow = _merge(row);
+      isSame &= listEquals(row, newRow);
+      newBoard.setRow(r, newRow);
+    }
 
-    final isSame = (
-         listEquals(r0, nr0)
-      && listEquals(r1, nr1)
-      && listEquals(r2, nr2)
-      && listEquals(r3, nr3)
-    );
-
-    return Board.copy(this)
-      ..setRow(0, nr0)
-      ..setRow(1, nr1)
-      ..setRow(2, nr2)
-      ..setRow(3, nr3)
-      ..populate(isSame ? 0 : 1);
+    if (!isSame) newBoard.populate();
+    return newBoard;
   }
 
   @override
   Board mergeRight() {
-    final r0 = Uint8List.fromList([ arg3,  arg2,  arg1,  arg0]);
-    final r1 = Uint8List.fromList([ arg7,  arg6,  arg5,  arg4]);
-    final r2 = Uint8List.fromList([arg11, arg10,  arg9,  arg8]);
-    final r3 = Uint8List.fromList([arg15, arg14, arg13, arg12]);
+    final newBoard = Board.copy(this);
+    bool isSame = true;
 
-    final nr0 = _merge(r0);
-    final nr1 = _merge(r1);
-    final nr2 = _merge(r2);
-    final nr3 = _merge(r3);
+    for (int r=0; r<size; r++) {
+      final row = Uint8List.fromList(
+        _exponents
+          .sublist(r*size, (r+1)*size)
+          .reversed
+          .toList(growable: false)
+      );
+      final newRow = _merge(row);
+      isSame &= listEquals(row, newRow);
+      newBoard.setRow(r, newRow.reversed.toList(growable: false));
+    }
 
-    final isSame = (
-         listEquals(r0, nr0)
-      && listEquals(r1, nr1)
-      && listEquals(r2, nr2)
-      && listEquals(r3, nr3)
-    );
-
-    return Board.copy(this)
-      ..setRow(0, nr0.reversed.toList())
-      ..setRow(1, nr1.reversed.toList())
-      ..setRow(2, nr2.reversed.toList())
-      ..setRow(3, nr3.reversed.toList())
-      ..populate(isSame ? 0 : 1);
+    if (!isSame) newBoard.populate();
+    return newBoard;
   }
 
   @override
   Board mergeTop() {
-    final c0 = Uint8List.fromList([arg0, arg4,  arg8, arg12]);
-    final c1 = Uint8List.fromList([arg1, arg5,  arg9, arg13]);
-    final c2 = Uint8List.fromList([arg2, arg6, arg10, arg14]);
-    final c3 = Uint8List.fromList([arg3, arg7, arg11, arg15]);
+    final newBoard = Board.copy(this);
+    bool isSame = true;
 
-    final nc0 = _merge(c0);
-    final nc1 = _merge(c1);
-    final nc2 = _merge(c2);
-    final nc3 = _merge(c3);
+    for (int c=0; c<size; c++) {
+      final col = Uint8List.fromList(
+        List
+          .generate(size, (i) => i*size + c)
+          .map(arg)
+          .toList(growable: false)
+      );
+      final newCol = _merge(col);
+      isSame &= listEquals(col, newCol);
+      newBoard.setCol(c, newCol);
+    }
 
-    final isSame = (
-         listEquals(c0, nc0)
-      && listEquals(c1, nc1)
-      && listEquals(c2, nc2)
-      && listEquals(c3, nc3)
-    );
-
-    return Board.copy(this)
-      ..setCol(0, nc0)
-      ..setCol(1, nc1)
-      ..setCol(2, nc2)
-      ..setCol(3, nc3)
-      ..populate(isSame ? 0 : 1);
+    if (!isSame) newBoard.populate();
+    return newBoard;
   }
 
   @override
   Board mergeBottom() {
-    final c0 = Uint8List.fromList([arg12,  arg8, arg4, arg0]);
-    final c1 = Uint8List.fromList([arg13,  arg9, arg5, arg1]);
-    final c2 = Uint8List.fromList([arg14, arg10, arg6, arg2]);
-    final c3 = Uint8List.fromList([arg15, arg11, arg7, arg3]);
+    final newBoard = Board.copy(this);
+    bool isSame = true;
 
-    final nc0 = _merge(c0);
-    final nc1 = _merge(c1);
-    final nc2 = _merge(c2);
-    final nc3 = _merge(c3);
+    for (int c=0; c<size; c++) {
+      final col = Uint8List.fromList(
+        List
+          .generate(size, (i) => i*size + c)
+          .reversed
+          .map(arg)
+          .toList(growable: false)
+      );
+      final newCol = _merge(col);
+      isSame &= listEquals(col, newCol);
+      newBoard.setCol(c, newCol.reversed.toList(growable: false));
+    }
 
-    final isSame = (
-         listEquals(c0, nc0)
-      && listEquals(c1, nc1)
-      && listEquals(c2, nc2)
-      && listEquals(c3, nc3)
-    );
-
-    return Board.copy(this)
-      ..setCol(0, nc0.reversed.toList())
-      ..setCol(1, nc1.reversed.toList())
-      ..setCol(2, nc2.reversed.toList())
-      ..setCol(3, nc3.reversed.toList())
-      ..populate(isSame ? 0 : 1);
+    if (!isSame) newBoard.populate();
+    return newBoard;
   }
 
   @override
   Board reset() => Board.initial(
+    size: size,
     random: _random,
     seed: _seed,
     chance: _chance,
   );
 
-  /// Merges similar values to front.
+  /// Merges similar exponents to front.
   Uint8List _merge(Uint8List exponents) {
     final nonZeros = exponents.where((v) => v != 0).toList();
     for (int i=0; i<nonZeros.length; i++) {
       if (i+1 >= nonZeros.length) break;
       if (nonZeros[i] == nonZeros[i+1] && nonZeros[i] != 0) {
-        nonZeros[i] += 1;
-        nonZeros[i+1] = 0;
+        nonZeros[i]++;
+        nonZeros.removeAt(i + 1);
       }
     }
     final merged = nonZeros.where((v) => v != 0).toList();
@@ -210,43 +191,42 @@ class Board implements BoardState {
   }
 
   /// Returns indicies where exponent is zero.
-  List<int> zeroExponents() => List
-    .generate(16, (i) => i)
+  List<int> _zeroExponents() => List
+    .generate(size*size, (i) => i)
     .where((i) => _exponents[i] == 0)
     .toList(growable: false);
 
   /// Choses random empty index where expoenent is zero and returns index with its value.
-  (int, int) spawn() {
-    final zeros = zeroExponents();
+  (int, int) _spawn() {
+    final zeros = _zeroExponents();
     final idx = zeros[_random.nextInt(zeros.length)];
     final exponent = _random.nextDouble() < _chance ? 2 : 1;
     return (idx, exponent);
   }
 
 
-  /// Spawns a random exponent at position given by [spawn]
+  /// Assigns a random index and exponent given by [_spawn]. This method is unsafe as it
+  /// assumes that [_spawn] works correctly
   void populate([int count = 1]) {
     while (count > 0) {
-      final (index, exponent) = spawn();
+      final (index, exponent) = _spawn();
       _exponents[index] = exponent;
       count--;
     }
   }
 
-  /// Assigns [row] of the board with [values]
+  /// Assigns [row] of the board with [exponents]
   void setRow(int row, List<int> exponents) {
-    _exponents[4 * row + 0] = exponents[0];
-    _exponents[4 * row + 1] = exponents[1];
-    _exponents[4 * row + 2] = exponents[2];
-    _exponents[4 * row + 3] = exponents[3];
+    for (int c=0; c<size; c++) {
+      _exponents[size * row + c] = exponents[c];
+    }
   }
 
-  /// Assigns [col] of the board with [values]
+  /// Assigns [col] of the board with [exponents]
   void setCol(int col, List<int> exponents) {
-    _exponents[col +  0] = exponents[0];
-    _exponents[col +  4] = exponents[1];
-    _exponents[col +  8] = exponents[2];
-    _exponents[col + 12] = exponents[3];
+    for (int r=0; r<size; r++) {
+      _exponents[size * r + col] = exponents[r];
+    }
   }
 
   /// Assings value at given row & column.
@@ -256,7 +236,8 @@ class Board implements BoardState {
 
   /// Assigns values from other board.
   void setFrom(Board other) {
-    for (int i = 0; i < 16; i++) {
+    assert(size == other.size);
+    for (int i = 0; i < size*size; i++) {
       _exponents[i] = other._exponents[i];
     }
   }
@@ -270,46 +251,19 @@ class Board implements BoardState {
   );
 
   /// Chckes if [other] board is similar to current one.
-  bool isSimilar(Board other) => (
-       arg0  == other.arg0
-    && arg1  == other.arg1
-    && arg2  == other.arg2
-    && arg3  == other.arg3
-    && arg4  == other.arg4
-    && arg5  == other.arg5
-    && arg6  == other.arg6
-    && arg7  == other.arg7
-    && arg8  == other.arg8
-    && arg9  == other.arg9
-    && arg10 == other.arg10
-    && arg11 == other.arg11
-    && arg12 == other.arg12
-    && arg13 == other.arg13
-    && arg14 == other.arg14
-    && arg15 == other.arg15
-  );
+  bool isSimilar(Board other) {
+    if (size != other.size) return false;
 
+    for (int i=0; i<size*size; i++) {
+      if (arg(i) != other.arg(i)) return false;
+    }
 
-  int get arg0  => _exponents[0];
-  int get arg1  => _exponents[1];
-  int get arg2  => _exponents[2];
-  int get arg3  => _exponents[3];
-  int get arg4  => _exponents[4];
-  int get arg5  => _exponents[5];
-  int get arg6  => _exponents[6];
-  int get arg7  => _exponents[7];
-  int get arg8  => _exponents[8];
-  int get arg9  => _exponents[9];
-  int get arg10 => _exponents[10];
-  int get arg11 => _exponents[11];
-  int get arg12 => _exponents[12];
-  int get arg13 => _exponents[13];
-  int get arg14 => _exponents[14];
-  int get arg15 => _exponents[15];
+    return true;
+  }
 
   @override
   String toString() {
-    return "[$arg0, $arg1, $arg2, $arg3]\n[$arg4, $arg5, $arg6, $arg7]\n[$arg8, $arg9, $arg10, $arg11]\n[$arg12, $arg13, $arg14, $arg15]";
+    return "Board[$size](${_exponents.toString()})";
   }
 }
 
@@ -337,10 +291,7 @@ class _My2048GameState extends State<My2048Game> {
     highscore = 1 << widget.highestValue;
   }
 
-  bool _finished() {
-    if (_board.isTerminal) return true;
-    return _board.score == highscore;
-  }
+  bool _finished() => _board.score == highscore || !_board.hasMove();
 
   bool? winner() => highscore == null ? null : _board.score == highscore;
 
@@ -409,6 +360,8 @@ class _My2048GameState extends State<My2048Game> {
   }
 
   Widget _buildBoard() {
+    final size = _board.size;
+
     return Container(
       padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
@@ -420,17 +373,15 @@ class _My2048GameState extends State<My2048Game> {
         height: 320,
         child: GridView.builder(
           physics: const NeverScrollableScrollPhysics(),
-          itemCount: 16,
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 4,
+          itemCount: size*size,
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: size,
             crossAxisSpacing: 8,
             mainAxisSpacing: 8,
           ),
           padding: EdgeInsets.zero,
-          itemBuilder: (_, i) {
-            final r = i ~/ 4;
-            final c = i % 4;
-            final exp = _board.entry(r, c);
+          itemBuilder: (_, index) {
+            final exp = _board.arg(index);
 
             return AnimatedContainer(
               duration: const Duration(milliseconds: 100),

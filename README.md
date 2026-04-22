@@ -1,16 +1,12 @@
-# game_2048
+<center>
+    <img src='./public/images/app_icon.png' height='128' width='128' alt='App Icon' \>
+    <h1>2048 Puzzle Game</h1>
+</center>
 
-A new Flutter project.
+<center>Mobile app made in flutter</center>
+<br />
 
-## Getting Started
-
-This project is a starting point for a Flutter application.
-
-A few resources to get you started if this is your first Flutter project:
-
-- [Lab: Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Cookbook: Useful Flutter samples](https://docs.flutter.dev/cookbook)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+<center>
+    <img src='./public/images/screenshot.png' height='640' alt='App Screenshot' />
+    <p>screenshot</p>
+</center>

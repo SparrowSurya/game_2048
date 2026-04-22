@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 
 void main() {
@@ -14,11 +15,11 @@ abstract interface class BoardState {
   /// Provides the size of the board.
   int get size;
 
-  /// Get the value at given position.
-  int entry(int r, int c);
-
   /// Provides the score.
   int get score;
+
+  /// Get the value at given position.
+  int entry(int r, int c);
 
   /// Merge tiles towards left.
   BoardState mergeLeft();
@@ -36,16 +37,18 @@ abstract interface class BoardState {
   BoardState reset();
 }
 
-/// 2048 Board stored as list(row major) of integers as exponenets of 2
+/// 2048 Board stored as row major list of integers as exponenets of 2
 class Board implements BoardState {
   final Uint8List _exponents;
   final int _size;
   final int? _seed;
   final math.Random _random;
   final double _chance;
+  int _score;
 
   Board.initial({
     int size = 4,
+    int? score,
     int? seed,
     math.Random? random,
     double? chance,
@@ -53,6 +56,7 @@ class Board implements BoardState {
     : assert(size >= 4),
       _size = size,
       _exponents = Uint8List(size*size),
+      _score = score ?? 0,
       _seed = seed,
       _random = random ?? math.Random(seed),
       _chance = chance ?? 0.1 {
@@ -64,6 +68,7 @@ class Board implements BoardState {
     seed: other._seed,
     random: other._random,
     chance: other._chance,
+    score: other.score
   )..setFrom(other);
 
   /// Return index in storage.
@@ -73,33 +78,30 @@ class Board implements BoardState {
   int get size => _size;
 
   @override
+  int get score => _score;
+
+  @override
   int entry(int r, int c) => _exponents[index(r, c)];
 
   /// Provides the argument at given [index].
   int arg(int index) => _exponents[index];
 
   @override
-  int get score {
-    int exponent = _exponents[0];
-    for (int i=1; i<size*size; i++) {
-      if (exponent < _exponents[i]) exponent = _exponents[i];
-    }
-    return math.pow(2, exponent).toInt();
-  }
-
-  @override
   Board mergeLeft() {
     final newBoard = Board.copy(this);
     bool isSame = true;
+    int totalScore = score;
 
     for (int r=0; r<size; r++) {
       final row = _exponents.sublist(r*size, (r+1)*size);
-      final newRow = _merge(row);
-      isSame &= listEquals(row, newRow);
+      final (newRow, score) = _merge(row);
       newBoard.setRow(r, newRow);
+      isSame &= listEquals(row, newRow);
+      totalScore += score;
     }
 
     if (!isSame) newBoard.populate();
+    newBoard._score = totalScore;
     return newBoard;
   }
 
@@ -107,6 +109,7 @@ class Board implements BoardState {
   Board mergeRight() {
     final newBoard = Board.copy(this);
     bool isSame = true;
+    int totalScore = score;
 
     for (int r=0; r<size; r++) {
       final row = Uint8List.fromList(
@@ -115,12 +118,14 @@ class Board implements BoardState {
           .reversed
           .toList(growable: false)
       );
-      final newRow = _merge(row);
-      isSame &= listEquals(row, newRow);
+      final (newRow, score) = _merge(row);
       newBoard.setRow(r, newRow.reversed.toList(growable: false));
+      isSame &= listEquals(row, newRow);
+      totalScore += score;
     }
 
     if (!isSame) newBoard.populate();
+    newBoard._score = totalScore;
     return newBoard;
   }
 
@@ -128,6 +133,7 @@ class Board implements BoardState {
   Board mergeTop() {
     final newBoard = Board.copy(this);
     bool isSame = true;
+    int totalScore = score;
 
     for (int c=0; c<size; c++) {
       final col = Uint8List.fromList(
@@ -136,12 +142,14 @@ class Board implements BoardState {
           .map(arg)
           .toList(growable: false)
       );
-      final newCol = _merge(col);
-      isSame &= listEquals(col, newCol);
+      final (newCol, score) = _merge(col);
       newBoard.setCol(c, newCol);
+      isSame &= listEquals(col, newCol);
+      totalScore += score;
     }
 
     if (!isSame) newBoard.populate();
+    newBoard._score = totalScore;
     return newBoard;
   }
 
@@ -149,6 +157,7 @@ class Board implements BoardState {
   Board mergeBottom() {
     final newBoard = Board.copy(this);
     bool isSame = true;
+    int totalScore = score;
 
     for (int c=0; c<size; c++) {
       final col = Uint8List.fromList(
@@ -158,12 +167,14 @@ class Board implements BoardState {
           .map(arg)
           .toList(growable: false)
       );
-      final newCol = _merge(col);
-      isSame &= listEquals(col, newCol);
+      final (newCol, score) = _merge(col);
       newBoard.setCol(c, newCol.reversed.toList(growable: false));
+      isSame &= listEquals(col, newCol);
+      totalScore += score;
     }
 
     if (!isSame) newBoard.populate();
+    newBoard._score = totalScore;
     return newBoard;
   }
 
@@ -175,19 +186,21 @@ class Board implements BoardState {
     chance: _chance,
   );
 
-  /// Merges similar exponents to front.
-  Uint8List _merge(Uint8List exponents) {
+  /// Merges similar exponents to front and returns new list with points gained.
+  (Uint8List, int) _merge(Uint8List exponents) {
+    int points = 0;
     final nonZeros = exponents.where((v) => v != 0).toList();
     for (int i=0; i<nonZeros.length; i++) {
       if (i+1 >= nonZeros.length) break;
       if (nonZeros[i] == nonZeros[i+1] && nonZeros[i] != 0) {
         nonZeros[i]++;
+        points += 1 << nonZeros[i];
         nonZeros.removeAt(i + 1);
       }
     }
     final merged = nonZeros.where((v) => v != 0).toList();
     final extra = List.generate(exponents.length-merged.length, (_) => 0);
-    return Uint8List.fromList([...merged, ...extra]);
+    return (Uint8List.fromList([...merged, ...extra]), points);
   }
 
   /// Returns indicies where exponent is zero.
@@ -281,12 +294,21 @@ class My2048Game extends StatefulWidget {
 }
 
 class _My2048GameState extends State<My2048Game> {
+  late final int? highscore;
   late Board _board;
-  late int? highscore;
+  int _best = 0;
 
   @override
   void initState() {
     super.initState();
+
+    Future.delayed(Duration.zero, () async {
+      if (!mounted) return;
+      final prefs = await SharedPreferences.getInstance();
+      final best = prefs.getInt('best') ?? 0;
+      setState(() => _best = best);
+    });
+
     _board = Board.initial();
     highscore = 1 << widget.highestValue;
   }
@@ -309,7 +331,12 @@ class _My2048GameState extends State<My2048Game> {
     });
 
     if (newBoard.toString() != _board.toString()) {
-      setState(() => _board = newBoard);
+      setState(() {
+        _board = newBoard;
+      });
+      if (_finished() && winner() == true) {
+        _updateBest();
+      }
     }
   }
 
@@ -317,6 +344,14 @@ class _My2048GameState extends State<My2048Game> {
     setState(() {
       _board = _board.reset();
     });
+  }
+
+  Future<void> _updateBest() async {
+    if (_board.score > _best) {
+      setState(() => _best = _board.score);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt('best', _best);
+    }
   }
 
   Color _tileColor(int exp) => (switch (exp) {
@@ -341,17 +376,154 @@ class _My2048GameState extends State<My2048Game> {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      home: Scaffold(
-        backgroundColor: const Color(0xFFFAF8EF),
-        body: Center(
-          child: GestureDetector(
-            onVerticalDragEnd: (details) => _swipe(Axis.vertical, details),
-            onHorizontalDragEnd: (details) => _swipe(Axis.horizontal, details),
-            child: Stack(
-              children: [
-                _buildBoard(),
-                if (_finished()) _buildGameOver(),
-              ],
+      home: Material(
+        color: const Color(0xFFFAF8EC),
+        child: SafeArea(
+          child: Scaffold(
+            backgroundColor: const Color(0xFFFAF8EC),
+            body: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(16.0),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  spacing: 24,
+                  children: [
+                    SizedBox(
+                      width: 320,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: 16,
+                        children: [
+                          SizedBox(
+                            height: 120,
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              spacing: 16,
+                              children: [
+                                Align(
+                                  alignment: Alignment.bottomLeft,
+                                  child: Text(
+                                    '2048',
+                                    style: TextStyle(
+                                      color: Color(0xFF796F64),
+                                      fontSize: 56,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                                Expanded(
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    spacing: 16,
+                                    children: [
+                                      ('SCORE\n', _board.score.toString()),
+                                      ('BEST\n', _best.toString()),
+                                    ].map((value) => Expanded(
+                                      child: Container(
+                                        padding: EdgeInsets.symmetric(
+                                          horizontal: 20,
+                                          vertical: 6,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFFBEAD9E),
+                                          borderRadius: BorderRadius.circular(4),
+                                        ),
+                                        child: RichText(
+                                          softWrap: true,
+                                          textAlign: TextAlign.center,
+                                          text: TextSpan(
+                                            children: [
+                                              TextSpan(
+                                                text: value.$1,
+                                                style: const TextStyle(
+                                                  color: Color(0xFFEFE4D9),
+                                                  fontSize: 12,
+                                                ),
+                                              ),
+                                              TextSpan(
+                                                text: value.$2,
+                                                style: const TextStyle(
+                                                  color: Color(0xFFFFFFFF),
+                                                  fontSize: 16,
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    )).toList(),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Row(
+                            spacing: 16,
+                            children: [
+                              Expanded(
+                                child: RichText(
+                                  softWrap: true,
+                                  text: const TextSpan(
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      color: Color(0xFF786F63),
+                                    ),
+                                    children: [
+                                      TextSpan(
+                                        text: 'Join the numbers and get to the',
+                                      ),
+                                      TextSpan(
+                                        text: ' 2048 ',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                        )
+                                      ),
+                                      TextSpan(
+                                        text: 'tile!',
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              ElevatedButton(
+                                onPressed: _reset,
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: Color(0xFF927963),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                ),
+                                child: const Text(
+                                  'New Game',
+                                  style: TextStyle(
+                                    color: Color(0xFFFAF6F0),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    Stack(
+                      children: [
+                        GestureDetector(
+                          onVerticalDragEnd: (x) => _swipe(Axis.vertical, x),
+                          onHorizontalDragEnd: (x) => _swipe(Axis.horizontal, x),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: _buildBoard(),
+                          ),
+                        ),
+                        if (_finished()) Positioned.fill(child: _buildGameOver()),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
         ),
@@ -368,9 +540,8 @@ class _My2048GameState extends State<My2048Game> {
         color: const Color(0xFFBBADA0),
         borderRadius: BorderRadius.circular(8),
       ),
-      child: SizedBox(
-        width: 320,
-        height: 320,
+      child: SizedBox.square(
+        dimension: 320,
         child: GridView.builder(
           physics: const NeverScrollableScrollPhysics(),
           itemCount: size*size,
@@ -408,37 +579,35 @@ class _My2048GameState extends State<My2048Game> {
   }
 
   Widget _buildGameOver() {
-    return Positioned.fill(
-      child: Container(
-        color: Colors.black54,
-        child: Center(
-          child: Container(
-            padding: const EdgeInsets.all(24),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  (switch(winner()) {
-                    true => "You Won!",
-                    false => "You Lost!",
-                    _ => "Game Over",
-                  }),
-                  style: TextStyle(
-                    fontSize: 28,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white,
-                  ),
+    return Container(
+      color: Colors.black54,
+      child: Center(
+        child: Container(
+          padding: const EdgeInsets.all(24),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                (switch(winner()) {
+                  true => "You Won!",
+                  false => "You Lost!",
+                  _ => "Game Over",
+                }),
+                style: TextStyle(
+                  fontSize: 28,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.white,
                 ),
-                const SizedBox(height: 16),
-                ElevatedButton(
-                  onPressed: _reset,
-                  child: const Text("Play Again"),
-                )
-              ],
-            ),
+              ),
+              const SizedBox(height: 16),
+              ElevatedButton(
+                onPressed: _reset,
+                child: const Text("Play Again"),
+              )
+            ],
           ),
         ),
       ),

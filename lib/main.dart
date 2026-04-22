@@ -428,7 +428,7 @@ class _My2048GameState extends State<My2048Game> {
                                     '2048',
                                     style: TextStyle(
                                       color: Color(0xFF796F64),
-                                      fontSize: 56,
+                                      fontSize: 48,
                                       fontWeight: FontWeight.w700,
                                     ),
                                   ),

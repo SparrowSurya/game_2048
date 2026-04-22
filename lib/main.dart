@@ -334,7 +334,7 @@ class _My2048GameState extends State<My2048Game> {
       setState(() {
         _board = newBoard;
       });
-      if (_finished() && winner() == true) {
+      if (_finished()) {
         _updateBest();
       }
     }

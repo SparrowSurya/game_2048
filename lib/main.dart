@@ -26,6 +26,9 @@ abstract interface class BoardState {
   /// Provides the score.
   int get score;
 
+  /// Provides the highest value in board.
+  int get highest;
+
   /// Get the value at given position.
   int entry(int r, int c);
 
@@ -87,6 +90,15 @@ class Board implements BoardState {
 
   @override
   int get score => _score;
+
+  @override
+  int get highest {
+    int high = arg(0);
+    for (int i=1; i<size*size; i++) {
+      if (arg(i) > high) high = arg(i);
+    }
+    return 1 << high;
+  }
 
   @override
   int entry(int r, int c) => _exponents[index(r, c)];
@@ -321,9 +333,9 @@ class _My2048GameState extends State<My2048Game> {
     highscore = 1 << widget.highestValue;
   }
 
-  bool _finished() => _board.score == highscore || !_board.hasMove();
+  bool _finished() => _board.highest == highscore || !_board.hasMove();
 
-  bool? winner() => highscore == null ? null : _board.score == highscore;
+  bool? winner() => highscore == null ? null : _board.highest == highscore;
 
   void _swipe(Axis axis, DragEndDetails details) {
     if (details.primaryVelocity == null || details.primaryVelocity!.abs() < 10.0) return;

@@ -762,9 +762,11 @@ class _My2048GameState extends State<My2048Game> {
 
   String _tileLabel(int exp) => exp == 0 ? '' : '${1 << exp}';
 
-  void _applyTheme(String themeName) {
+  Future<void> _applyTheme(String themeName) async {
     final themeData = AppThemes.get(themeName);
     AppThemeNotifier.of(context).updateTheme(themeData);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(Prefs.theme, themeName);
   }
 
   Future<void> _openSettings() async {

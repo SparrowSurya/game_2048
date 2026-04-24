@@ -762,6 +762,21 @@ class _My2048GameState extends State<My2048Game> {
 
   String _tileLabel(int exp) => exp == 0 ? '' : '${1 << exp}';
 
+  void _applyTheme(String themeName) {
+    final themeData = AppThemes.get(themeName);
+    AppThemeNotifier.of(context).updateTheme(themeData);
+  }
+
+  Future<void> _openSettings() async {
+    await showDialog(
+      context: context,
+      barrierDismissible: true,
+      builder: (ctx) {
+        return _buildSettingsDialog(ctx);
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -773,12 +788,18 @@ class _My2048GameState extends State<My2048Game> {
           backgroundColor: scheme.surface,
           appBar: AppBar(
             backgroundColor: Colors.transparent,
-            flexibleSpace: Row(
-              spacing: 16,
-              children: [
-                const Spacer(),
-                Text('123'),
-              ],
+            flexibleSpace: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                spacing: 16,
+                children: [
+                  const Spacer(),
+                  GestureDetector(
+                    onTap: _openSettings,
+                    child: Icon(Icons.settings, size: 28, color: scheme.primary),
+                  ),
+                ],
+              ),
             ),
           ),
           body: Center(
@@ -1005,6 +1026,60 @@ class _My2048GameState extends State<My2048Game> {
               color: scheme.onInverseSurface,
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSettingsDialog(BuildContext context) {
+    final themes = AppThemes.themes.keys.toList();
+    final selectedTheme = Theme.of(context).extension<AppThemeExtension>()!.name;
+
+    return Dialog(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          vertical: 24,
+          horizontal: 16,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'Select Theme',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            SizedBox(height: 16),
+            ...List.generate(themes.length, (index) {
+              final themeName = themes[index];
+
+              return Padding(
+                padding: EdgeInsets.only(
+                  top: index == 0 ? 0 : 8,
+                ),
+                child: GestureDetector(
+                  onTap: () {
+                    Navigator.pop(context);
+                    _applyTheme(themeName);
+                  },
+                  child: Text(
+                    themeName,
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: themeName == selectedTheme
+                        ? FontWeight.w500
+                        : FontWeight.w300
+                    ),
+                  ),
+                ),
+              );
+            }),
+          ],
         ),
       ),
     );

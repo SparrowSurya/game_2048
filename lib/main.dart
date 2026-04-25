@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
@@ -14,8 +15,268 @@ void main() async {
     DeviceOrientation.portraitDown,
   ]);
 
-  runApp(const My2048Game());
+  runApp(const AppRoot());
 }
+
+
+/// Font Families collection.
+abstract class FontFamily {
+  static const clearSans = 'ClearSans';
+}
+
+/// Custom theme extension for app.
+@immutable
+class AppThemeExtension extends ThemeExtension<AppThemeExtension> {
+
+  /// name of the theme.
+  final String name;
+
+  /// Color of the board.
+  final Color board;
+
+  /// Color for empty tile.
+  final Color tile;
+
+  /// Color for non-empty tile. 0 key is used a fallback for missing key.
+  final Map<int, Color> tiles;
+
+  /// Color for non-empty tile text. 0 key is used a fallback for missing key.
+  final Map<int, Color> tilesText;
+
+  const AppThemeExtension({
+    required this.name,
+    required this.board,
+    required this.tile,
+    required this.tiles,
+    required this.tilesText,
+  });
+
+  @override
+  AppThemeExtension copyWith({
+    String? name,
+    Color? board,
+    Color? tile,
+    Map<int, Color>? tiles,
+    Map<int, Color>? tilesText,
+  }) {
+    return AppThemeExtension(
+      name: name ?? this.name,
+      board: board ?? this.board,
+      tile: tile ?? this.tile,
+      tiles: { ...this.tiles, ...?tiles },
+      tilesText: { ...this.tilesText, ...?tilesText },
+    );
+  }
+
+  @override
+  AppThemeExtension lerp(ThemeExtension<AppThemeExtension>? other, double t) {
+    if (other is! AppThemeExtension) return this;
+    return AppThemeExtension(
+      name: 'Lerp $name -> ${other.name}',
+      board: Color.lerp(board, other.board, t)!,
+      tile: Color.lerp(tile, other.tile, t)!,
+      tiles: Map.fromEntries(tiles.map((key, value) {
+        final newValue = Color.lerp(value, other.tiles[key]!, t)!;
+        return MapEntry(key, newValue);
+      }).entries),
+      tilesText: Map.fromEntries(tiles.map((key, value) {
+        final newValue = Color.lerp(value, other.tilesText[key]!, t)!;
+        return MapEntry(key, newValue);
+      }).entries),
+    );
+  }
+
+  /// Provides the tile color with [exponent].
+  Color getTileColor(int exponent) => exponent == 0 ? tile : tiles[exponent] ?? tiles[0]!;
+
+  /// Provides the tile text color with [exponent].
+  Color getTileTextColor(int exponent) =>  tilesText[exponent] ?? tilesText[0]!;
+}
+
+
+/// Collection of themes in app.
+class AppThemes {
+
+  // Theme names
+  static const defaultTheme = 'Default';
+  static const catppuccinLatteTheme = 'Catppuccin Latte';
+  static const catppuccinMochaTheme = 'Catppuccin Mocha';
+
+  /// Provides list of themes with its data.
+  static final Map<String, ThemeData> themes = {
+    defaultTheme: defaultThemeData,
+    catppuccinLatteTheme: catppuccinLatteThemeData,
+    catppuccinMochaTheme: catppuccinMochaThemeData,
+  };
+
+  /// Make sure theme is present.
+  static ThemeData get(String name) => themes[name]!;
+
+  static final ThemeData defaultThemeData = ThemeData(
+    brightness: Brightness.light,
+    fontFamily: FontFamily.clearSans,
+    colorScheme: ColorScheme.light(
+      surface: Color(0xFFFAF8EF),
+      surfaceContainer: Color(0xFFEDE0C8),
+      surfaceContainerHigh: Color(0xFFCDC1B4),
+      primary: Color(0xFF8F7A66),
+      onPrimary: Color(0xFFF9F6F2),
+      onSurface: Color(0xFF776E65),
+      inverseSurface: Color(0xFF3C3A32),
+      onInverseSurface: Color(0xFFF9F6F2),
+      scrim: Color(0xFF000000),
+    ),
+    scaffoldBackgroundColor: Color(0xFFFAF8EF),
+    extensions: [
+      AppThemeExtension(
+        name: defaultTheme,
+        board: Color(0xFFBBADA0),
+        tile: Color(0xFFCDC1B4),
+        tiles: {
+          00: Color(0xFF3A3A3A),
+          01: Color(0xFFEEE4DA),
+          02: Color(0xFFEDE0C8),
+          03: Color(0xFFF2B179),
+          04: Color(0xFFF59563),
+          05: Color(0xFFF67C5F),
+          06: Color(0xFFF65E3B),
+          07: Color(0xFFEDCF72),
+          08: Color(0xFFEDCC61),
+          09: Color(0xFFEDC850),
+          10: Color(0xFFEDC53F),
+          11: Color(0xFFEDC22E),
+          12: Color(0xFF3C3A32),
+        },
+        tilesText: {
+          00: Color(0xFFf9f6f2),
+          01: Color(0xFF776e65),
+          02: Color(0xFF776e65),
+          03: Color(0xFF776e65),
+          04: Color(0xFF776e65),
+          05: Color(0xFFf9f6f2),
+          06: Color(0xFFf9f6f2),
+          07: Color(0xFFf9f6f2),
+          08: Color(0xFFf9f6f2),
+          09: Color(0xFFf9f6f2),
+          10: Color(0xFFf9f6f2),
+          11: Color(0xFFf9f6f2),
+          12: Color(0xFFf9f6f2),
+        },
+      ),
+    ],
+  );
+
+  static final ThemeData catppuccinLatteThemeData = ThemeData(
+    brightness: Brightness.light,
+    fontFamily: FontFamily.clearSans,
+    colorScheme: const ColorScheme.light(
+      surface: Color(0xFFEFF1F5),
+      surfaceContainer: Color(0xFFE6E9EF),
+      surfaceContainerHigh: Color(0xFFCCD0DA),
+      primary: Color(0xFFBCC0CC),
+      onPrimary: Color(0xFF4C4F69),
+      onSurface: Color(0xFF4C4F69),
+      onSurfaceVariant: Color(0xFF6C6F85),
+      inverseSurface: Color(0xFF4C4F69),
+      onInverseSurface: Color(0xFFEFF1F5),
+      scrim: Color(0xFF000000),
+    ),
+    scaffoldBackgroundColor: const Color(0xFFEFF1F5),
+    extensions: [
+      AppThemeExtension(
+        name: catppuccinLatteTheme,
+        board: const Color(0xFFE6E9EF),
+        tile: const Color(0xFFCCD0DA),
+        tiles: {
+          00: Color(0xFFBCC0CC),
+          01: Color(0xFFBCC0CC),
+          02: Color(0xFFACB0BE),
+          03: Color(0xFF1E66F5),
+          04: Color(0xFF209FB5),
+          05: Color(0xFF179299),
+          06: Color(0xFF40A02B),
+          07: Color(0xFFDF8E1D),
+          08: Color(0xFFFE640B),
+          09: Color(0xFFD20F39),
+          10: Color(0xFFE64553),
+          11: Color(0xFF8839EF),
+          12: Color(0xFFEA76CB),
+        },
+        tilesText: {
+          00: Color(0xFF4C4F69),
+          01: Color(0xFF4C4F69),
+          02: Color(0xFF4C4F69),
+          03: Color(0xFFEFF1F5),
+          04: Color(0xFFEFF1F5),
+          05: Color(0xFFEFF1F5),
+          06: Color(0xFFEFF1F5),
+          07: Color(0xFFEFF1F5),
+          08: Color(0xFFEFF1F5),
+          09: Color(0xFFEFF1F5),
+          10: Color(0xFFEFF1F5),
+          11: Color(0xFFEFF1F5),
+          12: Color(0xFFEFF1F5),
+        },
+      ),
+    ],
+  );
+
+  static final ThemeData catppuccinMochaThemeData = ThemeData(
+    brightness: Brightness.dark,
+    fontFamily: FontFamily.clearSans,
+    colorScheme: const ColorScheme.dark(
+      surface: Color(0xFF1E1E2E),
+      surfaceContainer: Color(0xFF313244),
+      surfaceContainerHigh: Color(0xFF45475A),
+      primary: Color(0xFF585B70),
+      onPrimary: Color(0xFFCDD6F4),
+      onSurface: Color(0xFFCDD6F4),
+      onSurfaceVariant: Color(0xFFBAC2DE),
+      inverseSurface: Color(0xFF181825),
+      onInverseSurface: Color(0xFFCDD6F4),
+      scrim: Color(0xFF000000),
+    ),
+    scaffoldBackgroundColor: const Color(0xFF1E1E2E),
+    extensions: [
+      AppThemeExtension(
+        name: catppuccinMochaTheme,
+        board: const Color(0xFF313244),
+        tile: const Color(0xFF45475A),
+        tiles: {
+          00: Color(0xFF585B70),
+          01: Color(0xFF585B70),
+          02: Color(0xFF6C7086),
+          03: Color(0xFF89B4FA),
+          04: Color(0xFF74C7EC),
+          05: Color(0xFF94E2D5),
+          06: Color(0xFFA6E3A1),
+          07: Color(0xFFF9E2AF),
+          08: Color(0xFFFAB387),
+          09: Color(0xFFEBA0AC),
+          10: Color(0xFFF38BA8),
+          11: Color(0xFFCBA6F7),
+          12: Color(0xFFF2CDCD),
+        },
+        tilesText: {
+          00: Color(0xFFCDD6F4),
+          01: Color(0xFFCDD6F4),
+          02: Color(0xFFCDD6F4),
+          03: Color(0xFF1E1E2E),
+          04: Color(0xFF1E1E2E),
+          05: Color(0xFF1E1E2E),
+          06: Color(0xFF1E1E2E),
+          07: Color(0xFF1E1E2E),
+          08: Color(0xFF1E1E2E),
+          09: Color(0xFF1E1E2E),
+          10: Color(0xFF1E1E2E),
+          11: Color(0xFF1E1E2E),
+          12: Color(0xFF1E1E2E),
+        },
+      ),
+    ],
+  );
+}
+
 
 /// 2048 game board interface.
 abstract interface class BoardState {
@@ -300,6 +561,126 @@ class Board implements BoardState {
   }
 }
 
+/// A controller to update the app theme.
+class ThemeController extends ChangeNotifier {
+
+  ThemeData _themeData;
+
+  ThemeController(this._themeData);
+
+  /// provides active theme data.
+  ThemeData get theme => _themeData;
+
+  /// Updates the material theme data.
+  void updateTheme(ThemeData themeData) {
+    _themeData = themeData;
+    notifyListeners();
+  }
+}
+
+
+/// Helper widget that allows to update theme by any child widget.
+class AppThemeNotifier extends InheritedNotifier<ThemeController> {
+  const AppThemeNotifier({
+    super.key,
+    required ThemeController super.notifier,
+    required super.child,
+  });
+
+  static ThemeController of(BuildContext context) {
+    final widget = context.dependOnInheritedWidgetOfExactType<AppThemeNotifier>();
+    assert(widget != null && widget.notifier != null);
+    return widget!.notifier!;
+  }
+}
+
+
+abstract class AppAssets {
+  static const _images = 'assets/images';
+
+  static const appIcon = '$_images/appIcon.png';
+}
+
+class AppRoot extends StatefulWidget {
+  const AppRoot({super.key});
+
+  @override
+  State<AppRoot> createState() => _AppRootState();
+}
+
+class _AppRootState extends State<AppRoot> {
+  late final ThemeController _themeController;
+  bool _initialised = false;
+
+  @override
+  void initState() {
+    super.initState();
+
+    (() async {
+      final prefs = await SharedPreferences.getInstance();
+
+      final themeName = prefs.getString(Prefs.theme) ?? AppThemes.defaultTheme;
+      _themeController = ThemeController(AppThemes.get(themeName));
+
+      if (mounted) {
+        setState(() => _initialised = true);
+      }
+    })();
+  }
+
+  @override
+  void dispose() {
+    if (_initialised) {
+      _themeController.dispose();
+    }
+
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_initialised) {
+      final color = (switch (MediaQuery.of(context).platformBrightness) {
+        Brightness.light => Colors.white,
+        Brightness.dark => Colors.black,
+      });
+
+      return ColoredBox(
+        color: color,
+        child: Center(
+          child: Image.asset(
+            AppAssets.appIcon,
+            height: 120,
+            width: 120,
+          ),
+        ),
+      );
+    }
+
+    return AppThemeNotifier(
+      notifier: _themeController,
+      child: Builder(
+        builder: (ctx) {
+          final theme = AppThemeNotifier.of(ctx).theme;
+
+          return MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: theme,
+            home: const My2048Game(),
+          );
+        },
+      ),
+    );
+  }
+}
+
+
+/// Collection of app preferences.
+abstract class Prefs {
+  static const theme = 'theme';
+  static const best = 'best';
+}
+
 
 class My2048Game extends StatefulWidget {
   const My2048Game({
@@ -325,7 +706,7 @@ class _My2048GameState extends State<My2048Game> {
     Future.delayed(Duration.zero, () async {
       if (!mounted) return;
       final prefs = await SharedPreferences.getInstance();
-      final best = prefs.getInt('best') ?? 0;
+      final best = prefs.getInt(Prefs.best) ?? 0;
       setState(() => _best = best);
     });
 
@@ -333,11 +714,16 @@ class _My2048GameState extends State<My2048Game> {
     highscore = 1 << widget.highestValue;
   }
 
+  @override
+  void dispose() {
+    super.dispose();
+  }
+
   bool _finished() => _board.highest == highscore || !_board.hasMove();
 
   bool? winner() => highscore == null ? null : _board.highest == highscore;
 
-  void _swipe(Axis axis, DragEndDetails details) {
+  void _onSwipe(Axis axis, DragEndDetails details) {
     if (details.primaryVelocity == null || details.primaryVelocity!.abs() < 10.0) return;
     final isPos = details.primaryVelocity! > 0;
     _merge(axis, isPos);
@@ -370,179 +756,201 @@ class _My2048GameState extends State<My2048Game> {
     if (_board.score > _best) {
       setState(() => _best = _board.score);
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setInt('best', _best);
+      await prefs.setInt(Prefs.best, _best);
     }
   }
 
-  Color _tileColor(int exp) => (switch (exp) {
-     0 => const Color(0xFFCDC1B4),
-     1 => const Color(0xFFE8E5DB),
-     2 => const Color(0xFFEADFC8),
-     3 => const Color(0xFFF2B07D),
-     4 => const Color(0xFFED9B67),
-     5 => const Color(0xFFEE7F63),
-     6 => const Color(0xFFF26243),
-     7 => const Color(0xFFEBD079),
-     8 => const Color(0xFFF0CC6B),
-     9 => const Color(0xFFEAC75A),
-    10 => const Color(0xFFE4C557),
-    11 => const Color(0xFFE8BE4D),
-    _  => const Color(0xFF3C3A32),
-  });
+  String _tileLabel(int exp) => exp == 0 ? '' : '${1 << exp}';
 
-  String _label(int exp) => exp == 0 ? '' : '${1 << exp}';
+  Future<void> _applyTheme(String themeName) async {
+    final themeData = AppThemes.get(themeName);
+    AppThemeNotifier.of(context).updateTheme(themeData);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(Prefs.theme, themeName);
+  }
+
+  Future<void> _openSettings() async {
+    await showDialog(
+      context: context,
+      barrierDismissible: true,
+      builder: (ctx) {
+        return _buildSettingsDialog(ctx);
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      home: Material(
-        color: const Color(0xFFFAF8EC),
-        child: SafeArea(
-          child: Scaffold(
-            backgroundColor: const Color(0xFFFAF8EC),
-            body: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(16.0),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  spacing: 24,
-                  children: [
-                    SizedBox(
-                      width: 320,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        spacing: 16,
-                        children: [
-                          SizedBox(
-                            height: 120,
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              spacing: 16,
-                              children: [
-                                Align(
-                                  alignment: Alignment.bottomLeft,
-                                  child: Text(
-                                    '2048',
-                                    style: TextStyle(
-                                      color: Color(0xFF796F64),
-                                      fontSize: 48,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ),
-                                Expanded(
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    spacing: 16,
-                                    children: [
-                                      ('SCORE\n', _board.score.toString()),
-                                      ('BEST\n', _best.toString()),
-                                    ].map((value) => Expanded(
-                                      child: Container(
-                                        padding: EdgeInsets.symmetric(
-                                          horizontal: 20,
-                                          vertical: 6,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: const Color(0xFFBEAD9E),
-                                          borderRadius: BorderRadius.circular(4),
-                                        ),
-                                        child: RichText(
-                                          softWrap: true,
-                                          textAlign: TextAlign.center,
-                                          text: TextSpan(
-                                            children: [
-                                              TextSpan(
-                                                text: value.$1,
-                                                style: const TextStyle(
-                                                  color: Color(0xFFEFE4D9),
-                                                  fontSize: 12,
-                                                ),
-                                              ),
-                                              TextSpan(
-                                                text: value.$2,
-                                                style: const TextStyle(
-                                                  color: Color(0xFFFFFFFF),
-                                                  fontSize: 16,
-                                                  fontWeight: FontWeight.w700,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                    )).toList(),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Row(
+    final scheme = Theme.of(context).colorScheme;
+
+    return Material(
+      color: scheme.surface,
+      child: SafeArea(
+        child: Scaffold(
+          backgroundColor: scheme.surface,
+          appBar: AppBar(
+            backgroundColor: Colors.transparent,
+            flexibleSpace: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                spacing: 16,
+                children: [
+                  const Spacer(),
+                  GestureDetector(
+                    onTap: _openSettings,
+                    child: Icon(Icons.settings, size: 28, color: scheme.primary),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          body: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(16.0),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                spacing: 24,
+                children: [
+                  SizedBox(
+                    width: 320,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: 16,
+                      children: [
+                        SizedBox(
+                          height: 120,
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
                             spacing: 16,
                             children: [
-                              Expanded(
-                                child: RichText(
-                                  softWrap: true,
-                                  text: const TextSpan(
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      color: Color(0xFF786F63),
-                                    ),
-                                    children: [
-                                      TextSpan(
-                                        text: 'Join the numbers and get to the',
-                                      ),
-                                      TextSpan(
-                                        text: ' 2048 ',
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.w700,
-                                        )
-                                      ),
-                                      TextSpan(
-                                        text: 'tile!',
-                                      ),
-                                    ],
+                              Align(
+                                alignment: Alignment.bottomLeft,
+                                child: Text(
+                                  '2048',
+                                  style: TextStyle(
+                                    color: scheme.onSurface,
+                                    fontSize: 48,
+                                    fontWeight: FontWeight.w700,
                                   ),
                                 ),
                               ),
-                              ElevatedButton(
-                                onPressed: _reset,
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: Color(0xFF927963),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(4),
-                                  ),
-                                ),
-                                child: const Text(
-                                  'New Game',
-                                  style: TextStyle(
-                                    color: Color(0xFFFAF6F0),
-                                  ),
+                              Expanded(
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  spacing: 16,
+                                  children: [
+                                    ('SCORE\n', _board.score.toString()),
+                                    ('BEST\n', _best.toString()),
+                                  ].map((value) => Expanded(
+                                    child: Container(
+                                      padding: EdgeInsets.symmetric(
+                                        horizontal: 20,
+                                        vertical: 6,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: scheme.surfaceContainerHigh,
+                                        borderRadius: BorderRadius.circular(4),
+                                      ),
+                                      child: RichText(
+                                        softWrap: true,
+                                        textAlign: TextAlign.center,
+                                        text: TextSpan(
+                                          children: [
+                                            TextSpan(
+                                              text: value.$1,
+                                              style: TextStyle(
+                                                color: scheme.onSurface,
+                                                fontSize: 12,
+                                              ),
+                                            ),
+                                            TextSpan(
+                                              text: value.$2,
+                                              style: TextStyle(
+                                                color: scheme.onSurface,
+                                                fontSize: 16,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  )).toList(),
                                 ),
                               ),
                             ],
                           ),
-                        ],
-                      ),
-                    ),
-                    Stack(
-                      children: [
-                        GestureDetector(
-                          onVerticalDragEnd: (x) => _swipe(Axis.vertical, x),
-                          onHorizontalDragEnd: (x) => _swipe(Axis.horizontal, x),
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: _buildBoard(),
-                          ),
                         ),
-                        if (_finished()) Positioned.fill(child: _buildGameOver()),
+                        Row(
+                          spacing: 16,
+                          children: [
+                            Expanded(
+                              child: RichText(
+                                softWrap: true,
+                                text: TextSpan(
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    color: scheme.onSurface,
+                                  ),
+                                  children: [
+                                    TextSpan(
+                                      text: 'Join the numbers and get to the',
+                                    ),
+                                    TextSpan(
+                                      text: ' 2048 ',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                      )
+                                    ),
+                                    TextSpan(
+                                      text: 'tile!',
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            GestureDetector(
+                              onTap: _reset,
+                              child: Container(
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 10,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: scheme.primary,
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: Text(
+                                  'New Game',
+                                  style: TextStyle(
+                                    color: scheme.onPrimary,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ],
                     ),
-                  ],
-                ),
+                  ),
+                  Stack(
+                    children: [
+                      GestureDetector(
+                        onVerticalDragEnd: (x) => _onSwipe(Axis.vertical, x),
+                        onHorizontalDragEnd: (x) => _onSwipe(Axis.horizontal, x),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: _buildBoard(),
+                        ),
+                      ),
+                      if (_finished()) ...[
+                        Positioned.fill(child: _buildGameOver()),
+                      ],
+                    ],
+                  ),
+                ],
               ),
             ),
           ),
@@ -552,12 +960,13 @@ class _My2048GameState extends State<My2048Game> {
   }
 
   Widget _buildBoard() {
+    final gameTheme = Theme.of(context).extension<AppThemeExtension>()!;
     final size = _board.size;
 
     return Container(
       padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
-        color: const Color(0xFFBBADA0),
+        color: gameTheme.board,
         borderRadius: BorderRadius.circular(8),
       ),
       child: SizedBox.square(
@@ -578,17 +987,15 @@ class _My2048GameState extends State<My2048Game> {
               duration: const Duration(milliseconds: 100),
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: _tileColor(exp),
+                color:  gameTheme.getTileColor(exp),
                 borderRadius: BorderRadius.circular(6),
               ),
               child: Text(
-                _label(exp),
+                _tileLabel(exp),
                 style: TextStyle(
                   fontSize: exp >= 7 ? 18 : 24,
                   fontWeight: FontWeight.bold,
-                  color: exp <= 2
-                      ? const Color(0xFF776E65)
-                      : Colors.white,
+                  color: gameTheme.getTileTextColor(exp),
                 ),
               ),
             );
@@ -599,36 +1006,82 @@ class _My2048GameState extends State<My2048Game> {
   }
 
   Widget _buildGameOver() {
+    final scheme = Theme.of(context).colorScheme;
+
     return Container(
-      color: Colors.black54,
+      color: scheme.scrim.withValues(alpha: 0.6),
       child: Center(
         child: Container(
           padding: const EdgeInsets.all(24),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(12),
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                (switch(winner()) {
-                  true => "You Won!",
-                  false => "You Lost!",
-                  _ => "Game Over",
-                }),
-                style: TextStyle(
-                  fontSize: 28,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.white,
-                ),
-              ),
-              const SizedBox(height: 16),
-              ElevatedButton(
-                onPressed: _reset,
-                child: const Text("Play Again"),
-              )
-            ],
+          child: Text(
+            (switch(winner()) {
+              true => "You Won!",
+              false => "You Lost!",
+              _ => "Game Over",
+            }),
+            style: TextStyle(
+              fontSize: 28,
+              fontWeight: FontWeight.bold,
+              color: scheme.onInverseSurface,
+            ),
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSettingsDialog(BuildContext context) {
+    final themes = AppThemes.themes.keys.toList();
+    final selectedTheme = Theme.of(context).extension<AppThemeExtension>()!.name;
+
+    return Dialog(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          vertical: 24,
+          horizontal: 16,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'Select Theme',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            SizedBox(height: 16),
+            ...List.generate(themes.length, (index) {
+              final themeName = themes[index];
+
+              return Padding(
+                padding: EdgeInsets.only(
+                  top: index == 0 ? 0 : 8,
+                ),
+                child: GestureDetector(
+                  onTap: () {
+                    Navigator.pop(context);
+                    _applyTheme(themeName);
+                  },
+                  child: Text(
+                    themeName,
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: themeName == selectedTheme
+                        ? FontWeight.w500
+                        : FontWeight.w300
+                    ),
+                  ),
+                ),
+              );
+            }),
+          ],
         ),
       ),
     );

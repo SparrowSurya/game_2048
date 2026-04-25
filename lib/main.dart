@@ -343,6 +343,11 @@ class BoardStateModel {
     'score': score,
     'chance': chance,
   };
+
+  @override
+  String toString() {
+    return '$runtimeType($exponents, size-$size, score=$score, chance=$chance)';
+  }
 }
 
 /// 2048 Board stored as row major list of integers as exponenets of 2
@@ -864,6 +869,7 @@ class _My2048GameState extends State<My2048Game> {
       if (_finished()) {
         _updateBest();
       }
+      _saveState();
     }
   }
 

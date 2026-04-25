@@ -320,12 +320,14 @@ class BoardStateModel {
   final int size;
   final int score;
   final double chance;
+  final int? maxValue;
 
   BoardStateModel({
     required this.exponents,
     required this.size,
     required this.score,
     required this.chance,
+    required this.maxValue,
   });
 
   factory BoardStateModel.fromJson(Map<String, dynamic> json) => BoardStateModel(
@@ -335,6 +337,7 @@ class BoardStateModel {
     size: json['size'] as int,
     score: json['score'] as int,
     chance: json['chance'] as double,
+    maxValue: json['maxValue'] as int?,
   );
 
   Map<String, dynamic> toJson() => {
@@ -342,6 +345,7 @@ class BoardStateModel {
     'size': size,
     'score': score,
     'chance': chance,
+    'maxValue': maxValue,
   };
 
   @override
@@ -357,6 +361,7 @@ class Board implements BoardState {
   final int? _seed;
   final math.Random _random;
   final double _chance;
+  final int? _maxValue;
   int _score;
 
   Board.initial({
@@ -365,10 +370,12 @@ class Board implements BoardState {
     int? seed,
     math.Random? random,
     double? chance,
+    int? maxValue,
   })
     : assert(size >= 4),
       _size = size,
       _exponents = Uint8List(size*size),
+      _maxValue = maxValue,
       _score = score ?? 0,
       _seed = seed,
       _random = random ?? math.Random(seed),
@@ -395,6 +402,8 @@ class Board implements BoardState {
 
   @override
   int get size => _size;
+
+  int? get maxValue => _maxValue;
 
   @override
   int get score => _score;
@@ -545,7 +554,6 @@ class Board implements BoardState {
     return (idx, exponent);
   }
 
-
   /// Assigns a random index and exponent given by [_spawn]. This method is unsafe as it
   /// assumes that [_spawn] works correctly
   void populate([int count = 1]) {
@@ -614,7 +622,12 @@ class Board implements BoardState {
     size: size,
     score: score,
     chance: _chance,
+    maxValue: maxValue,
   );
+
+  bool get isEnd => highest == maxValue || !hasMove();
+
+  bool? get winner => maxValue == null ? null : highest == maxValue;
 
   @override
   String toString() {
@@ -889,7 +902,7 @@ class My2048Game extends StatefulWidget {
 }
 
 class _My2048GameState extends State<My2048Game> {
-  late final int? highscore;
+  final int? highscore = 1 << 11;
   late Board _board;
   int _best = 0;
   bool _initialised = false;
@@ -917,8 +930,6 @@ class _My2048GameState extends State<My2048Game> {
       });
       _saveState();
     });
-
-    highscore = 1 << widget.highestValue;
   }
 
   @override
@@ -967,8 +978,6 @@ class _My2048GameState extends State<My2048Game> {
       await Preferences.setInt(Pref.best, _best);
     }
   }
-
-  String _tileLabel(int exp) => exp == 0 ? '' : '${1 << exp}';
 
   Future<void> _applyTheme(String themeName) async {
     final themeData = AppThemes.get(themeName);
@@ -1155,97 +1164,14 @@ class _My2048GameState extends State<My2048Game> {
                       ],
                     ),
                   ),
-                  Stack(
-                    children: [
-                      GestureDetector(
-                        onVerticalDragEnd: (x) => _onSwipe(Axis.vertical, x),
-                        onHorizontalDragEnd: (x) => _onSwipe(Axis.horizontal, x),
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: _buildBoard(),
-                        ),
-                      ),
-                      if (_finished()) ...[
-                        Positioned.fill(child: _buildGameOver()),
-                      ],
-                    ],
+                  Expanded(
+                    child: BoardWidget(
+                      board: _board,
+                      onSwipe: _onSwipe,
+                    ),
                   ),
                 ],
               ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildBoard() {
-    final gameTheme = Theme.of(context).extension<AppThemeExtension>()!;
-    final size = _board.size;
-
-    return Container(
-      padding: const EdgeInsets.all(8),
-      decoration: BoxDecoration(
-        color: gameTheme.board,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: SizedBox.square(
-        dimension: 320,
-        child: GridView.builder(
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: size*size,
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: size,
-            crossAxisSpacing: 8,
-            mainAxisSpacing: 8,
-          ),
-          padding: EdgeInsets.zero,
-          itemBuilder: (_, index) {
-            final exp = _board.arg(index);
-
-            return AnimatedContainer(
-              duration: const Duration(milliseconds: 100),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color:  gameTheme.getTileColor(exp),
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: Text(
-                _tileLabel(exp),
-                style: TextStyle(
-                  fontSize: exp >= 7 ? 18 : 24,
-                  fontWeight: FontWeight.bold,
-                  color: gameTheme.getTileTextColor(exp),
-                ),
-              ),
-            );
-          },
-        ),
-      ),
-    );
-  }
-
-  Widget _buildGameOver() {
-    final scheme = Theme.of(context).colorScheme;
-
-    return Container(
-      color: scheme.scrim.withValues(alpha: 0.6),
-      child: Center(
-        child: Container(
-          padding: const EdgeInsets.all(24),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Text(
-            (switch(winner()) {
-              true => "You Won!",
-              false => "You Lost!",
-              _ => "Game Over",
-            }),
-            style: TextStyle(
-              fontSize: 28,
-              fontWeight: FontWeight.bold,
-              color: scheme.onInverseSurface,
             ),
           ),
         ),
@@ -1304,6 +1230,105 @@ class _My2048GameState extends State<My2048Game> {
           ],
         ),
       ),
+    );
+  }
+}
+
+
+class BoardWidget extends StatelessWidget {
+  const BoardWidget({
+    super.key,
+    required this.board,
+    this.onSwipe,
+  });
+
+  final Board board;
+  final void Function(Axis, DragEndDetails details)? onSwipe;
+
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final gameScheme = Theme.of(context).extension<AppThemeExtension>()!;
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        GestureDetector(
+          onVerticalDragEnd: (x) => onSwipe?.call(Axis.vertical, x),
+          onHorizontalDragEnd: (x) => onSwipe?.call(Axis.horizontal, x),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: gameScheme.board,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: SizedBox.square(
+                dimension: 320,
+                child: GridView.builder(
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: board.size * board.size,
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: board.size,
+                    crossAxisSpacing: 8,
+                    mainAxisSpacing: 8,
+                  ),
+                  padding: EdgeInsets.zero,
+                  itemBuilder: (_, index) {
+                    final exp = board.arg(index);
+
+                    return AnimatedContainer(
+                      duration: const Duration(milliseconds: 100),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color:  gameScheme.getTileColor(exp),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        exp == 0 ? '' : '${1 << exp}',
+                        style: TextStyle(
+                          fontSize: exp >= 7 ? 18 : 24,
+                          fontWeight: FontWeight.bold,
+                          color: gameScheme.getTileTextColor(exp),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
+        if (board.isEnd) ...[
+          Positioned.fill(
+            child: ColoredBox(
+              color: scheme.scrim.withValues(alpha: 0.6),
+              child: Center(
+                child: Container(
+                  padding: const EdgeInsets.all(24),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    (switch(board.winner) {
+                      true => "You Won!",
+                      false => "You Lost!",
+                      _ => "Game Over!",
+                    }),
+                    style: TextStyle(
+                      fontSize: 28,
+                      fontWeight: FontWeight.bold,
+                      color: scheme.onInverseSurface,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

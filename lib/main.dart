@@ -619,7 +619,7 @@ class _AppRootState extends State<AppRoot> {
     (() async {
       final prefs = await SharedPreferences.getInstance();
 
-      final themeName = prefs.getString(Prefs.theme) ?? AppThemes.defaultTheme;
+      final themeName = prefs.getString(PrefKeys.theme) ?? AppThemes.defaultTheme;
       _themeController = ThemeController(AppThemes.get(themeName));
 
       if (mounted) {
@@ -676,9 +676,62 @@ class _AppRootState extends State<AppRoot> {
 
 
 /// Collection of app preferences.
-abstract class Prefs {
+abstract class PrefKeys {
   static const theme = 'theme';
   static const best = 'best';
+}
+
+
+class Prefs {
+  static late final SharedPreferences _instance;
+
+  Future<void> init() async {
+    _instance = await SharedPreferences.getInstance();
+  }
+
+  static String? getString(String key) {
+    return _instance.getString(key);
+  }
+
+  static int? getInt(String key) {
+    return _instance.getInt(key);
+  }
+
+  static double? getDouble(String key) {
+    return _instance.getDouble(key);
+  }
+
+  static bool? getBool(String key) {
+    return _instance.getBool(key);
+  }
+
+  static Future<bool> setString(String key, String? value) async {
+    if (value == null) {
+      return _instance.remove(key);
+    }
+    return _instance.setString(key, value);
+  }
+
+  static Future<bool> setDouble(String key, double? value) async {
+    if (value == null) {
+      return _instance.remove(key);
+    }
+    return _instance.setDouble(key, value);
+  }
+
+  static Future<bool> setInt(String key, int? value) async {
+    if (value == null) {
+      return _instance.remove(key);
+    }
+    return _instance.setInt(key, value);
+  }
+
+  static Future<bool> setBool(String key, bool? value) async {
+    if (value == null) {
+      return _instance.remove(key);
+    }
+    return _instance.setBool(key, value);
+  }
 }
 
 
@@ -706,7 +759,7 @@ class _My2048GameState extends State<My2048Game> {
     Future.delayed(Duration.zero, () async {
       if (!mounted) return;
       final prefs = await SharedPreferences.getInstance();
-      final best = prefs.getInt(Prefs.best) ?? 0;
+      final best = prefs.getInt(PrefKeys.best) ?? 0;
       setState(() => _best = best);
     });
 
@@ -756,7 +809,7 @@ class _My2048GameState extends State<My2048Game> {
     if (_board.score > _best) {
       setState(() => _best = _board.score);
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setInt(Prefs.best, _best);
+      await prefs.setInt(PrefKeys.best, _best);
     }
   }
 
@@ -766,7 +819,7 @@ class _My2048GameState extends State<My2048Game> {
     final themeData = AppThemes.get(themeName);
     AppThemeNotifier.of(context).updateTheme(themeData);
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(Prefs.theme, themeName);
+    await prefs.setString(PrefKeys.theme, themeName);
   }
 
   Future<void> _openSettings() async {

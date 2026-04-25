@@ -1,5 +1,7 @@
+import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -14,6 +16,8 @@ void main() async {
     DeviceOrientation.portraitUp,
     DeviceOrientation.portraitDown,
   ]);
+
+  await Preferences.init();
 
   runApp(const AppRoot());
 }
@@ -309,6 +313,43 @@ abstract interface class BoardState {
   BoardState reset();
 }
 
+
+/// Stores the state of board.
+class BoardStateModel {
+  final List<int> exponents;
+  final int size;
+  final int score;
+  final double chance;
+
+  BoardStateModel({
+    required this.exponents,
+    required this.size,
+    required this.score,
+    required this.chance,
+  });
+
+  factory BoardStateModel.fromJson(Map<String, dynamic> json) => BoardStateModel(
+    exponents: (json['exponents'] as List<dynamic>)
+      .map((e) => (e as num).toInt())
+      .toList(),
+    size: json['size'] as int,
+    score: json['score'] as int,
+    chance: json['chance'] as double,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'exponents': exponents,
+    'size': size,
+    'score': score,
+    'chance': chance,
+  };
+
+  @override
+  String toString() {
+    return '$runtimeType($exponents, size-$size, score=$score, chance=$chance)';
+  }
+}
+
 /// 2048 Board stored as row major list of integers as exponenets of 2
 class Board implements BoardState {
   final Uint8List _exponents;
@@ -342,6 +383,12 @@ class Board implements BoardState {
     chance: other._chance,
     score: other.score
   )..setFrom(other);
+
+  factory Board.fromModel(BoardStateModel model) => Board.initial(
+    size: model.size,
+    score: model.score,
+    chance: model.chance,
+  )..setValues(model.exponents);
 
   /// Return index in storage.
   int index(int r, int c) => r * size + c;
@@ -555,6 +602,20 @@ class Board implements BoardState {
     return true;
   }
 
+  void setValues(List<int> exponents) {
+    final limit = math.min(exponents.length, size*size);
+    for (int i=0; i<limit; i++) {
+      _exponents[i] = exponents[i];
+    }
+  }
+
+  BoardStateModel getState() => BoardStateModel(
+    exponents: _exponents.toList(),
+    size: size,
+    score: score,
+    chance: _chance,
+  );
+
   @override
   String toString() {
     return "Board[$size](${_exponents.toString()})";
@@ -595,11 +656,13 @@ class AppThemeNotifier extends InheritedNotifier<ThemeController> {
 }
 
 
+/// Collection of app assets in one place.
 abstract class AppAssets {
   static const _images = 'assets/images';
 
   static const appIcon = '$_images/appIcon.png';
 }
+
 
 class AppRoot extends StatefulWidget {
   const AppRoot({super.key});
@@ -609,76 +672,126 @@ class AppRoot extends StatefulWidget {
 }
 
 class _AppRootState extends State<AppRoot> {
-  late final ThemeController _themeController;
-  bool _initialised = false;
+  ThemeController? _themeController;
 
   @override
   void initState() {
     super.initState();
+    _init();
+  }
 
-    (() async {
-      final prefs = await SharedPreferences.getInstance();
+  Future<void> _init() async {
+    final themeName = Preferences.getString(Pref.theme) ?? AppThemes.defaultTheme;
+    final controller = ThemeController(AppThemes.get(themeName));
 
-      final themeName = prefs.getString(Prefs.theme) ?? AppThemes.defaultTheme;
-      _themeController = ThemeController(AppThemes.get(themeName));
+    if (!mounted) {
+      controller.dispose();
+      return;
+    }
 
-      if (mounted) {
-        setState(() => _initialised = true);
-      }
-    })();
+    setState(() {
+      _themeController = controller;
+    });
+
+    controller.addListener(() => setState(() {}));
   }
 
   @override
   void dispose() {
-    if (_initialised) {
-      _themeController.dispose();
-    }
-
+    _themeController?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    if (!_initialised) {
-      final color = (switch (MediaQuery.of(context).platformBrightness) {
-        Brightness.light => Colors.white,
-        Brightness.dark => Colors.black,
-      });
+    final controller = _themeController;
 
-      return ColoredBox(
-        color: color,
-        child: Center(
-          child: Image.asset(
-            AppAssets.appIcon,
-            height: 120,
-            width: 120,
+    final color = switch (MediaQuery.of(context).platformBrightness) {
+      Brightness.light => Colors.white,
+      Brightness.dark => Colors.black,
+    };
+
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: controller?.theme,
+      home: controller == null
+        ? ColoredBox(
+            color: color,
+            child: Center(
+              child: Image.asset(
+                AppAssets.appIcon,
+                height: 120,
+                width: 120,
+              ),
+            ),
+          )
+        : AppThemeNotifier(
+            notifier: controller,
+            child: const My2048Game(),
           ),
-        ),
-      );
-    }
-
-    return AppThemeNotifier(
-      notifier: _themeController,
-      child: Builder(
-        builder: (ctx) {
-          final theme = AppThemeNotifier.of(ctx).theme;
-
-          return MaterialApp(
-            debugShowCheckedModeBanner: false,
-            theme: theme,
-            home: const My2048Game(),
-          );
-        },
-      ),
     );
   }
 }
 
 
 /// Collection of app preferences.
-abstract class Prefs {
-  static const theme = 'theme';
-  static const best = 'best';
+enum Pref {
+  theme,
+  best,
+  boardState,
+}
+
+/// Manages preferences storage.
+class Preferences {
+  static late final SharedPreferences _instance;
+
+  static Future<void> init() async {
+    _instance = await SharedPreferences.getInstance();
+  }
+
+  static String? getString(Pref key) {
+    return _instance.getString(key.name);
+  }
+
+  static int? getInt(Pref key) {
+    return _instance.getInt(key.name);
+  }
+
+  static double? getDouble(Pref key) {
+    return _instance.getDouble(key.name);
+  }
+
+  static bool? getBool(Pref key) {
+    return _instance.getBool(key.name);
+  }
+
+  static Future<bool> setString(Pref key, String? value) async {
+    if (value == null) {
+      return _instance.remove(key.name);
+    }
+    return _instance.setString(key.name, value);
+  }
+
+  static Future<bool> setDouble(Pref key, double? value) async {
+    if (value == null) {
+      return _instance.remove(key.name);
+    }
+    return _instance.setDouble(key.name, value);
+  }
+
+  static Future<bool> setInt(Pref key, int? value) async {
+    if (value == null) {
+      return _instance.remove(key.name);
+    }
+    return _instance.setInt(key.name, value);
+  }
+
+  static Future<bool> setBool(Pref key, bool? value) async {
+    if (value == null) {
+      return _instance.remove(key.name);
+    }
+    return _instance.setBool(key.name, value);
+  }
 }
 
 
@@ -698,6 +811,7 @@ class _My2048GameState extends State<My2048Game> {
   late final int? highscore;
   late Board _board;
   int _best = 0;
+  bool _initialised = false;
 
   @override
   void initState() {
@@ -705,12 +819,24 @@ class _My2048GameState extends State<My2048Game> {
 
     Future.delayed(Duration.zero, () async {
       if (!mounted) return;
-      final prefs = await SharedPreferences.getInstance();
-      final best = prefs.getInt(Prefs.best) ?? 0;
-      setState(() => _best = best);
+      final best = Preferences.getInt(Pref.best) ?? 0;
+      final boardState = Preferences.getString(Pref.boardState);
+      final model = boardState == null
+        ? null
+        : BoardStateModel.fromJson(jsonDecode(boardState) as Map<String, dynamic>);
+
+      final board = model == null
+        ? Board.initial()
+        : Board.fromModel(model);
+
+      setState(() {
+        _board = board;
+        _best = best;
+        _initialised = true;
+      });
+      _saveState();
     });
 
-    _board = Board.initial();
     highscore = 1 << widget.highestValue;
   }
 
@@ -743,6 +869,7 @@ class _My2048GameState extends State<My2048Game> {
       if (_finished()) {
         _updateBest();
       }
+      _saveState();
     }
   }
 
@@ -750,13 +877,13 @@ class _My2048GameState extends State<My2048Game> {
     setState(() {
       _board = _board.reset();
     });
+    _saveState();
   }
 
   Future<void> _updateBest() async {
     if (_board.score > _best) {
       setState(() => _best = _board.score);
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setInt(Prefs.best, _best);
+      await Preferences.setInt(Pref.best, _best);
     }
   }
 
@@ -765,8 +892,7 @@ class _My2048GameState extends State<My2048Game> {
   Future<void> _applyTheme(String themeName) async {
     final themeData = AppThemes.get(themeName);
     AppThemeNotifier.of(context).updateTheme(themeData);
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(Prefs.theme, themeName);
+    await Preferences.setString(Pref.theme, themeName);
   }
 
   Future<void> _openSettings() async {
@@ -777,6 +903,12 @@ class _My2048GameState extends State<My2048Game> {
         return _buildSettingsDialog(ctx);
       },
     );
+  }
+
+  Future<void> _saveState() async {
+    final state = _board.getState();
+    final json = jsonEncode(state.toJson());
+    await Preferences.setString(Pref.boardState, json);
   }
 
   @override
@@ -804,7 +936,14 @@ class _My2048GameState extends State<My2048Game> {
               ),
             ),
           ),
-          body: Center(
+          body: !_initialised
+          ? Center(
+            child: CupertinoActivityIndicator(
+              radius: 16,
+              color: scheme.primary,
+            )
+          )
+          : Center(
             child: Padding(
               padding: const EdgeInsets.all(16.0),
               child: Column(

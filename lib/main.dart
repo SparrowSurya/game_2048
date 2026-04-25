@@ -1252,54 +1252,48 @@ class BoardWidget extends StatelessWidget {
     final gameScheme = Theme.of(context).extension<AppThemeExtension>()!;
 
     return Stack(
-      fit: StackFit.expand,
+      fit: StackFit.loose,
       children: [
         GestureDetector(
           onVerticalDragEnd: (x) => onSwipe?.call(Axis.vertical, x),
           onHorizontalDragEnd: (x) => onSwipe?.call(Axis.horizontal, x),
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: gameScheme.board,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: SizedBox.square(
-                dimension: 320,
-                child: GridView.builder(
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemCount: board.size * board.size,
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: board.size,
-                    crossAxisSpacing: 8,
-                    mainAxisSpacing: 8,
-                  ),
-                  padding: EdgeInsets.zero,
-                  itemBuilder: (_, index) {
-                    final exp = board.arg(index);
+          child: LayoutBuilder(
+            builder: (ctx, constraints) {
+              final size = math.min(constraints.maxWidth, constraints.maxHeight);
+              final gap = 8;
+              final tileSize = (size - (board.size + 1) * gap) / board.size;
 
-                    return AnimatedContainer(
-                      duration: const Duration(milliseconds: 100),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color:  gameScheme.getTileColor(exp),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        exp == 0 ? '' : '${1 << exp}',
-                        style: TextStyle(
-                          fontSize: exp >= 7 ? 18 : 24,
-                          fontWeight: FontWeight.bold,
-                          color: gameScheme.getTileTextColor(exp),
+              return ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+            child: Container(
+              height: size,
+                  width: size,
+                color: gameScheme.board,
+                child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      for (int r=0; r<board.size; r++) ...[
+                        for (int c=0; c<board.size; c++) AnimatedPositioned(
+                          key: ValueKey(''),
+                      duration: const Duration(milliseconds: 200),
+                          curve: Curves.easeOut,
+                          top: (r + 1) * gap + r * tileSize,
+                          left: (c + 1) * gap + c * tileSize,
+                          height: tileSize,
+                          width: tileSize,
+                          child: _tileBuilder(
+                            context: ctx,
+                            exponent: board.arg(board.index(r, c)),
+                            gameScheme: gameScheme,
+                          ),
+                        ),
+                      ],
+                    ],
                         ),
                       ),
                     );
                   },
-                ),
-              ),
-            ),
-          ),
+                          ),
         ),
         if (board.isEnd) ...[
           Positioned.fill(
@@ -1329,6 +1323,32 @@ class BoardWidget extends StatelessWidget {
           ),
         ],
       ],
+    );
+  }
+
+  Widget _tileBuilder({
+    required BuildContext context,
+    required int exponent,
+    required AppThemeExtension gameScheme,
+  }) {
+    final color = gameScheme.getTileTextColor(exponent);
+    final backgroundColor = gameScheme.getTileColor(exponent);
+
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 100),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color:  backgroundColor,
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        exponent == 0 ? '' : '${1 << exponent}',
+        style: TextStyle(
+          fontSize: exponent >= 7 ? 20 : 24,
+          fontWeight: FontWeight.bold,
+          color: color,
+        ),
+      ),
     );
   }
 }

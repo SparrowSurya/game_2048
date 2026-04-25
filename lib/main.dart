@@ -15,6 +15,8 @@ void main() async {
     DeviceOrientation.portraitDown,
   ]);
 
+  await Prefs.init();
+
   runApp(const AppRoot());
 }
 
@@ -685,7 +687,7 @@ abstract class PrefKeys {
 class Prefs {
   static late final SharedPreferences _instance;
 
-  Future<void> init() async {
+  static Future<void> init() async {
     _instance = await SharedPreferences.getInstance();
   }
 

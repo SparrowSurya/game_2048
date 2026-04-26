@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 # V0.0.2 (upcoming)
 
+## Apr 26, 2026
+
+### Added
+* Animations for tile: spawn, merge anbd move.
+
+
 ## Apr 25, 2026
 
 ### Added

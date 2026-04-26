@@ -282,61 +282,29 @@ class AppThemes {
 }
 
 
-/// 2048 game board interface.
-abstract interface class BoardState {
-
-  /// Provides the size of the board.
-  int get size;
-
-  /// Provides the score.
-  int get score;
-
-  /// Provides the highest value in board.
-  int get highest;
-
-  /// Get the value at given position.
-  int entry(int r, int c);
-
-  /// Merge tiles towards left.
-  BoardState mergeLeft();
-
-  /// Merge tiles towards right.
-  BoardState mergeRight();
-
-  /// Merge tiles towards top.
-  BoardState mergeTop();
-
-  /// Merge tiles towards bottom.
-  BoardState mergeBottom();
-
-  /// Reset the board state.
-  BoardState reset();
-}
-
-
-/// Stores the state of board.
-class BoardStateModel {
+/// Stores [Board] state.
+class BoardState {
   final List<int> exponents;
   final int size;
   final int score;
-  final double chance;
+  final double rareChance;
   final int? maxValue;
 
-  BoardStateModel({
+  BoardState({
     required this.exponents,
     required this.size,
     required this.score,
-    required this.chance,
+    required this.rareChance,
     required this.maxValue,
   });
 
-  factory BoardStateModel.fromJson(Map<String, dynamic> json) => BoardStateModel(
+  factory BoardState.fromJson(Map<String, dynamic> json) => BoardState(
     exponents: (json['exponents'] as List<dynamic>)
       .map((e) => (e as num).toInt())
       .toList(),
     size: json['size'] as int,
     score: json['score'] as int,
-    chance: json['chance'] as double,
+    rareChance: (json['rareChance'] as num).toDouble(),
     maxValue: json['maxValue'] as int?,
   );
 
@@ -344,94 +312,151 @@ class BoardStateModel {
     'exponents': exponents,
     'size': size,
     'score': score,
-    'chance': chance,
+    'rareChance': rareChance,
     'maxValue': maxValue,
   };
 
   @override
   String toString() {
-    return '$runtimeType($exponents, size-$size, score=$score, chance=$chance)';
+    return '$runtimeType($exponents, size-$size, score=$score, chance=$rareChance)';
   }
 }
 
+int Function() intGenerator([int start = 0]) {
+  int current = start;
+
+  return () {
+    return current++;
+  };
+}
+
+/// Represents single tile in [Board].
+class BoardTile {
+  final int id;
+  final int exponent;
+  final bool merged;
+  final bool spawned;
+
+  static final seq = intGenerator();
+
+  BoardTile({
+    int? id,
+    required this.exponent,
+    required this.merged,
+    required this.spawned,
+  }): id = id ?? BoardTile.seq();
+
+  bool get isEmpty => exponent == 0;
+
+  factory BoardTile.initial() => BoardTile(
+    exponent: 0,
+    merged: false,
+    spawned: false,
+  );
+
+  factory BoardTile.copy(BoardTile other, {bool withId = false}) => BoardTile(
+    id: withId ? other.id : null,
+    exponent: other.exponent,
+    merged: other.merged,
+    spawned: other.spawned,
+  );
+
+  BoardTile copy({bool withId = false}) => BoardTile.copy(this, withId: withId);
+
+  BoardTile copyWith({
+    bool withId = false,
+    int? exponent,
+    bool? merged,
+    bool? spawned,
+  }) => BoardTile(
+    id: withId ? id : null,
+    exponent: exponent ?? this.exponent,
+    merged: merged ?? this.merged,
+    spawned: spawned ?? this.spawned,
+  );
+
+  @override
+  bool operator ==(Object other) {
+    if (other is! BoardTile) return false;
+    if (identical(this, other)) return true;
+    return exponent == other.exponent;
+  }
+
+  @override
+  String toString() {
+    final exponent = this.exponent.toString().padLeft(2, ' ');
+    return 'BoardTile($exponent, merged=$merged, spawned=$spawned)';
+  }
+
+  @override
+  int get hashCode => exponent.hashCode;
+}
+
 /// 2048 Board stored as row major list of integers as exponenets of 2
-class Board implements BoardState {
-  final Uint8List _exponents;
-  final int _size;
-  final int? _seed;
-  final math.Random _random;
-  final double _chance;
-  final int? _maxValue;
+class Board {
+  final List<BoardTile> tiles;
+  final int size;
+  final int? seed;
+  final math.Random random;
+  final double rareChance;
+  final int? maxValue;
   int _score;
 
+  int get score => _score;
+
   Board.initial({
-    int size = 4,
+    this.size = 4,
     int? score,
-    int? seed,
+    this.seed,
     math.Random? random,
-    double? chance,
-    int? maxValue,
+    this.rareChance = 0.1,
+    this.maxValue,
   })
     : assert(size >= 4),
-      _size = size,
-      _exponents = Uint8List(size*size),
-      _maxValue = maxValue,
+      tiles = List.generate(size*size, (_) => BoardTile.initial()),
       _score = score ?? 0,
-      _seed = seed,
-      _random = random ?? math.Random(seed),
-      _chance = chance ?? 0.1 {
+      random = random ?? math.Random(seed)
+  {
     populate(2);
   }
 
   factory Board.copy(Board other) => Board.initial(
     size: other.size,
-    seed: other._seed,
-    random: other._random,
-    chance: other._chance,
+    seed: other.seed,
+    random: other.random,
+    rareChance: other.rareChance,
     score: other.score
   )..setFrom(other);
 
-  factory Board.fromModel(BoardStateModel model) => Board.initial(
+  factory Board.fromState(BoardState model) => Board.initial(
     size: model.size,
     score: model.score,
-    chance: model.chance,
+    rareChance: model.rareChance,
   )..setValues(model.exponents);
 
-  /// Return index in storage.
-  int index(int r, int c) => r * size + c;
+  /// Returns index of tile.
+  int indexOf(int r, int c) => r * size + c;
 
-  @override
-  int get size => _size;
-
-  int? get maxValue => _maxValue;
-
-  @override
-  int get score => _score;
-
-  @override
+  /// Returns highest exponent value in [BoardTile].
   int get highest {
-    int high = arg(0);
+    int high = tile(0).exponent;
     for (int i=1; i<size*size; i++) {
-      if (arg(i) > high) high = arg(i);
+      if (tile(i).exponent > high) high = tile(i).exponent;
     }
     return 1 << high;
   }
 
-  @override
-  int entry(int r, int c) => _exponents[index(r, c)];
+  /// Provides the [BoardTile] at position.
+  BoardTile tile(int r, [int? c]) => c == null ? tiles[r] : tiles[indexOf(r, c)];
 
-  /// Provides the argument at given [index].
-  int arg(int index) => _exponents[index];
-
-  @override
   Board mergeLeft() {
     final newBoard = Board.copy(this);
     bool isSame = true;
     int totalScore = score;
 
     for (int r=0; r<size; r++) {
-      final row = _exponents.sublist(r*size, (r+1)*size);
-      final (newRow, score) = _merge(row);
+      final row = tiles.sublist(r*size, (r+1)*size);
+      final (newRow, score) = merge(row);
       newBoard.setRow(r, newRow);
       isSame &= listEquals(row, newRow);
       totalScore += score;
@@ -442,20 +467,14 @@ class Board implements BoardState {
     return newBoard;
   }
 
-  @override
   Board mergeRight() {
     final newBoard = Board.copy(this);
     bool isSame = true;
     int totalScore = score;
 
     for (int r=0; r<size; r++) {
-      final row = Uint8List.fromList(
-        _exponents
-          .sublist(r*size, (r+1)*size)
-          .reversed
-          .toList(growable: false)
-      );
-      final (newRow, score) = _merge(row);
+      final row = tiles.sublist(r*size, (r+1)*size).reversed.toList(growable: false);
+      final (newRow, score) = merge(row);
       newBoard.setRow(r, newRow.reversed.toList(growable: false));
       isSame &= listEquals(row, newRow);
       totalScore += score;
@@ -466,20 +485,14 @@ class Board implements BoardState {
     return newBoard;
   }
 
-  @override
   Board mergeTop() {
     final newBoard = Board.copy(this);
     bool isSame = true;
     int totalScore = score;
 
     for (int c=0; c<size; c++) {
-      final col = Uint8List.fromList(
-        List
-          .generate(size, (i) => i*size + c)
-          .map(arg)
-          .toList(growable: false)
-      );
-      final (newCol, score) = _merge(col);
+      final col = List.generate(size, (i) => i*size + c).map(tile).toList(growable: false);
+      final (newCol, score) = merge(col);
       newBoard.setCol(c, newCol);
       isSame &= listEquals(col, newCol);
       totalScore += score;
@@ -490,21 +503,14 @@ class Board implements BoardState {
     return newBoard;
   }
 
-  @override
   Board mergeBottom() {
     final newBoard = Board.copy(this);
     bool isSame = true;
     int totalScore = score;
 
     for (int c=0; c<size; c++) {
-      final col = Uint8List.fromList(
-        List
-          .generate(size, (i) => i*size + c)
-          .reversed
-          .map(arg)
-          .toList(growable: false)
-      );
-      final (newCol, score) = _merge(col);
+      final col = List.generate(size, (i) => i*size + c).reversed.map(tile).toList(growable: false);
+      final (newCol, score) = merge(col);
       newBoard.setCol(c, newCol.reversed.toList(growable: false));
       isSame &= listEquals(col, newCol);
       totalScore += score;
@@ -515,79 +521,105 @@ class Board implements BoardState {
     return newBoard;
   }
 
-  @override
   Board reset() => Board.initial(
     size: size,
-    random: _random,
-    seed: _seed,
-    chance: _chance,
+    random: random,
+    seed: seed,
+    rareChance: rareChance,
   );
 
-  /// Merges similar exponents to front and returns new list with points gained.
-  (Uint8List, int) _merge(Uint8List exponents) {
+  /// Merges [oldTiles] to front and returns new tiles with points gained.
+  (List<BoardTile>, int) merge(List<BoardTile> oldTiles) {
     int points = 0;
-    final nonZeros = exponents.where((v) => v != 0).toList();
-    for (int i=0; i<nonZeros.length; i++) {
-      if (i+1 >= nonZeros.length) break;
-      if (nonZeros[i] == nonZeros[i+1] && nonZeros[i] != 0) {
-        nonZeros[i]++;
-        points += 1 << nonZeros[i];
-        nonZeros.removeAt(i + 1);
+    List<BoardTile> newTiles = [];
+    for (int i=0; i<oldTiles.length; i++) {
+
+      if (oldTiles[i].isEmpty) continue;
+
+      if (newTiles.isEmpty) {
+        newTiles.add(oldTiles[i].copyWith(
+          withId: true,
+          merged: false,
+          spawned: false,
+        ));
+        continue;
       }
+
+      final lastTile = newTiles.last;
+      if (lastTile.exponent == oldTiles[i].exponent && !lastTile.merged) {
+        newTiles.last = newTiles.last.copyWith(
+          withId: true,
+          exponent: newTiles.last.exponent + 1,
+          merged: true,
+          spawned: false,
+        );
+        points += 1 << newTiles.last.exponent;
+        continue;
+      }
+
+      newTiles.add(oldTiles[i].copyWith(
+        withId: true,
+        merged: false,
+        spawned: false,
+      ));
     }
-    final merged = nonZeros.where((v) => v != 0).toList();
-    final extra = List.generate(exponents.length-merged.length, (_) => 0);
-    return (Uint8List.fromList([...merged, ...extra]), points);
+
+    for (int i=newTiles.length; i<oldTiles.length; i++) {
+      newTiles.add(BoardTile.initial());
+    }
+
+    return (newTiles, points);
   }
 
   /// Returns indicies where exponent is zero.
   List<int> _zeroExponents() => List
     .generate(size*size, (i) => i)
-    .where((i) => _exponents[i] == 0)
+    .where((i) => tile(i).exponent == 0)
     .toList(growable: false);
 
   /// Choses random empty index where expoenent is zero and returns index with its value.
   (int, int) _spawn() {
     final zeros = _zeroExponents();
-    final idx = zeros[_random.nextInt(zeros.length)];
-    final exponent = _random.nextDouble() < _chance ? 2 : 1;
+    final idx = zeros[random.nextInt(zeros.length)];
+    final exponent = random.nextDouble() < rareChance ? 2 : 1;
     return (idx, exponent);
   }
 
   /// Assigns a random index and exponent given by [_spawn]. This method is unsafe as it
-  /// assumes that [_spawn] works correctly
+  /// assumes that [_spawn] works correctly.
   void populate([int count = 1]) {
     while (count > 0) {
       final (index, exponent) = _spawn();
-      _exponents[index] = exponent;
+      tiles[index] = tiles[index].copyWith(
+        withId: false,
+        exponent: exponent,
+        spawned: true,
+      );
       count--;
     }
   }
 
-  /// Assigns [row] of the board with [exponents]
-  void setRow(int row, List<int> exponents) {
+  /// Assigns [row] of the board with [rowTiles].
+  void setRow(int row, List<BoardTile> rowTiles) {
     for (int c=0; c<size; c++) {
-      _exponents[size * row + c] = exponents[c];
+      final idx = indexOf(row, c);
+      tiles[idx] = rowTiles[c].copy(withId: true);
     }
   }
 
-  /// Assigns [col] of the board with [exponents]
-  void setCol(int col, List<int> exponents) {
+  /// Assigns [col] of the board with [colTiles].
+  void setCol(int col, List<BoardTile> colTiles) {
     for (int r=0; r<size; r++) {
-      _exponents[size * r + col] = exponents[r];
+      final idx = indexOf(r, col);
+      tiles[idx] = colTiles[r].copy(withId: true);
     }
-  }
-
-  /// Assings value at given row & column.
-  void setEntry(int r, int c, int exponent) {
-    _exponents[index(r, c)] = exponent;
   }
 
   /// Assigns values from other board.
   void setFrom(Board other) {
     assert(size == other.size);
     for (int i = 0; i < size*size; i++) {
-      _exponents[i] = other._exponents[i];
+      tiles[i] = other.tiles[i].copy(withId: true);
     }
   }
 
@@ -604,24 +636,25 @@ class Board implements BoardState {
     if (size != other.size) return false;
 
     for (int i=0; i<size*size; i++) {
-      if (arg(i) != other.arg(i)) return false;
+      if (tile(i) != other.tile(i)) return false;
     }
 
     return true;
   }
 
+  /// Sets exponent of tile from [exponents].
   void setValues(List<int> exponents) {
     final limit = math.min(exponents.length, size*size);
     for (int i=0; i<limit; i++) {
-      _exponents[i] = exponents[i];
+      tiles[i] = tiles[i].copyWith(exponent: exponents[i]);
     }
   }
 
-  BoardStateModel getState() => BoardStateModel(
-    exponents: _exponents.toList(),
+  BoardState getState() => BoardState(
+    exponents: tiles.map((t) => t.exponent).toList(),
     size: size,
     score: score,
-    chance: _chance,
+    rareChance: rareChance,
     maxValue: maxValue,
   );
 
@@ -631,7 +664,10 @@ class Board implements BoardState {
 
   @override
   String toString() {
-    return "Board[$size](${_exponents.toString()})";
+    return [
+      'Board[$size]',
+      ...List.generate(size, (row) => tiles.toString()),
+    ].join('\n');
   }
 }
 
@@ -917,11 +953,11 @@ class _My2048GameState extends State<My2048Game> {
       final boardState = Preferences.getString(Pref.boardState);
       final model = boardState == null
         ? null
-        : BoardStateModel.fromJson(jsonDecode(boardState) as Map<String, dynamic>);
+        : BoardState.fromJson(jsonDecode(boardState) as Map<String, dynamic>);// Unsafe
 
       final board = model == null
         ? Board.initial()
-        : Board.fromModel(model);
+        : Board.fromState(model);
 
       setState(() {
         _board = board;
@@ -937,10 +973,6 @@ class _My2048GameState extends State<My2048Game> {
     super.dispose();
   }
 
-  bool _finished() => _board.highest == highscore || !_board.hasMove();
-
-  bool? winner() => highscore == null ? null : _board.highest == highscore;
-
   void _onSwipe(Axis axis, DragEndDetails details) {
     if (details.primaryVelocity == null || details.primaryVelocity!.abs() < 10.0) return;
     final isPos = details.primaryVelocity! > 0;
@@ -948,7 +980,7 @@ class _My2048GameState extends State<My2048Game> {
   }
 
   void _merge(Axis axis, bool isPos) {
-    if (_finished()) return;
+    if (_board.isEnd) return;
     final newBoard = (switch (axis) {
       Axis.horizontal => isPos ? _board.mergeRight() : _board.mergeLeft(),
       Axis.vertical => isPos ? _board.mergeBottom() : _board.mergeTop(),
@@ -958,7 +990,7 @@ class _My2048GameState extends State<My2048Game> {
       setState(() {
         _board = newBoard;
       });
-      if (_finished()) {
+      if (_board.isEnd) {
         _updateBest();
       }
       _saveState();
@@ -1265,35 +1297,52 @@ class BoardWidget extends StatelessWidget {
 
               return ClipRRect(
                 borderRadius: BorderRadius.circular(8),
-            child: Container(
-              height: size,
+                child: Container(
+                  height: size,
                   width: size,
-                color: gameScheme.board,
-                child: Stack(
+                  color: gameScheme.board,
+                  child: Stack(
                     fit: StackFit.expand,
                     children: [
                       for (int r=0; r<board.size; r++) ...[
-                        for (int c=0; c<board.size; c++) AnimatedPositioned(
-                          key: ValueKey(''),
-                      duration: const Duration(milliseconds: 200),
-                          curve: Curves.easeOut,
+                        for (int c=0; c<board.size; c++) Positioned(
                           top: (r + 1) * gap + r * tileSize,
                           left: (c + 1) * gap + c * tileSize,
                           height: tileSize,
                           width: tileSize,
-                          child: _tileBuilder(
+                          child: _gridItemBuilder(
                             context: ctx,
-                            exponent: board.arg(board.index(r, c)),
                             gameScheme: gameScheme,
                           ),
                         ),
                       ],
-                    ],
-                        ),
-                      ),
-                    );
-                  },
+
+                      for (int r=0; r<board.size; r++) ...[
+                        for (int c=0; c<board.size; c++) ...[
+                          AnimatedPositioned(
+                            key: board.tile(r, c).isEmpty
+                              ? null
+                              : ValueKey('${board.tile(r, c).id}'),
+                            duration: const Duration(milliseconds: 100),
+                            curve: Curves.easeOut,
+                            top: (r + 1) * gap + r * tileSize,
+                            left: (c + 1) * gap + c * tileSize,
+                            height: tileSize,
+                            width: tileSize,
+                            child: _tileBuilder(
+                              context: ctx,
+                              tile: board.tile(r, c),
+                              gameScheme: gameScheme,
+                            ),
                           ),
+                        ],
+                      ],
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
         ),
         if (board.isEnd) ...[
           Positioned.fill(
@@ -1326,15 +1375,26 @@ class BoardWidget extends StatelessWidget {
     );
   }
 
-  Widget _tileBuilder({
+  Widget _gridItemBuilder({
     required BuildContext context,
-    required int exponent,
     required AppThemeExtension gameScheme,
   }) {
-    final color = gameScheme.getTileTextColor(exponent);
-    final backgroundColor = gameScheme.getTileColor(exponent);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(6),
+      child: ColoredBox(color: gameScheme.tile),
+    );
+  }
 
-    return AnimatedContainer(
+  Widget _tileBuilder({
+    required BuildContext context,
+    required BoardTile tile,
+    required AppThemeExtension gameScheme,
+  }) {
+    final exp = tile.exponent;
+    final color = gameScheme.getTileTextColor(exp);
+    final backgroundColor = gameScheme.getTileColor(exp);
+
+    final child = AnimatedContainer(
       duration: const Duration(milliseconds: 100),
       alignment: Alignment.center,
       decoration: BoxDecoration(
@@ -1342,13 +1402,39 @@ class BoardWidget extends StatelessWidget {
         borderRadius: BorderRadius.circular(6),
       ),
       child: Text(
-        exponent == 0 ? '' : '${1 << exponent}',
+        exp == 0 ? '' : '${1 << exp}',
         style: TextStyle(
-          fontSize: exponent >= 7 ? 20 : 24,
+          fontSize: exp >= 7 ? 20 : 24,
           fontWeight: FontWeight.bold,
           color: color,
         ),
       ),
     );
+
+    if (tile.spawned) {
+      return TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0.0, end: 1.0),
+        duration: const Duration(milliseconds: 600),
+        curve: Curves.easeOut,
+        builder: (ctx, opacity, child) {
+          return Opacity(opacity: opacity, child: child);
+        },
+        child: child,
+      );
+    }
+
+    if (tile.merged) {
+      return TweenAnimationBuilder<double>(
+        tween: Tween(begin: 1.2, end: 1.0),
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOutBack,
+        builder: (ctx, scale, child) {
+          return Transform.scale(scale: scale, child: child);
+        },
+        child: child,
+      );
+    }
+
+    return child;
   }
 }

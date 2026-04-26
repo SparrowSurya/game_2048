@@ -276,11 +276,9 @@ class _My2048GameState extends State<My2048Game> {
                         ],
                       ),
                     ),
-                    Expanded(
-                      child: BoardWidget(
-                        board: _board,
-                        onSwipe: _onSwipe,
-                      ),
+                    BoardWidget(
+                      board: _board,
+                      onSwipe: _onSwipe,
                     ),
                   ],
                 ),

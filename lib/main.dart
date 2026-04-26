@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:developer' as dev;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -951,9 +952,15 @@ class _My2048GameState extends State<My2048Game> {
       if (!mounted) return;
       final best = Preferences.getInt(Pref.best) ?? 0;
       final boardState = Preferences.getString(Pref.boardState);
-      final model = boardState == null
-        ? null
-        : BoardState.fromJson(jsonDecode(boardState) as Map<String, dynamic>);// Unsafe
+
+      BoardState? model;
+      if (boardState != null) {
+        try {
+          model = BoardState.fromJson(jsonDecode(boardState) as Map<String, dynamic>);
+        } catch (_) {
+          dev.log("Failed to create BoardState model from board state: $boardState");
+        }
+      }
 
       final board = model == null
         ? Board.initial()
